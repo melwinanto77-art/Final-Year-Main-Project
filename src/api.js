@@ -150,6 +150,9 @@ export async function login(email, password, portal = 'client') {
 /** Confirm a stored token is still valid — used to restore a session. */
 export const fetchCurrentUser = () => request('/auth/me');
 
+export const getGoogleOAuthConfig = () => request('/auth/google/config');
+export const getGoogleLoginUrl = () => `${API_BASE}/auth/google/login`;
+
 export function logout() {
   clearAuthToken();
 }
@@ -510,7 +513,7 @@ export async function submitIntake(
   let done = 0;
   const tick = (label) => onProgress(label, ++done, totalSteps);
 
-  const { report } = await createReport({
+  const created = await createReport({
     name,
     vertical: toServerVertical(vertical),
     tags,
@@ -530,9 +533,9 @@ export async function submitIntake(
   });
   tick('Intake submitted');
 
-  const final = await getReport(report.id);
+  const final = await getReport(created.report.id);
   tick('Complete');
-  return final;
+  return { ...final, email: created.email, intakeScoring: created.intakeScoring };
 }
 
 /**

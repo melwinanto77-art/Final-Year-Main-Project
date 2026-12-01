@@ -112,6 +112,26 @@ def decode_token(token: str):
         return None
 
 
+def create_oauth_state(portal: str = "client") -> str:
+    """Short-lived HMAC-signed CSRF state token for OAuth redirects."""
+    payload = {
+        "nonce": secrets.token_hex(12),
+        "portal": portal,
+        "exp": int(time.time()) + 600,
+    }
+    body = _b64(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    signature = hmac.new(_secret().encode("utf-8"), body.encode("utf-8"), hashlib.sha256).digest()
+    return f"{body}.{_b64(signature)}"
+
+
+def verify_oauth_state(state: str):
+    """Verify an OAuth state token; returns payload or None."""
+    payload = decode_token(state)
+    if not payload or "nonce" not in payload:
+        return None
+    return payload
+
+
 # ------------------------------------------------------------ dependencies
 
 def _bearer(request: Request):

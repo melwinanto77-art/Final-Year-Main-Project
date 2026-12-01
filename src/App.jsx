@@ -6,7 +6,7 @@ import Login from './components/Login.jsx';
 import Contact from './components/Contact.jsx';
 import ExecutiveDashboard from './components/ExecutiveDashboard.jsx';
 import AdminDashboard from './components/AdminDashboard.jsx';
-import { fetchCurrentUser, logout as apiLogout, onUnauthorized } from './api.js';
+import { fetchCurrentUser, logout as apiLogout, onUnauthorized, setAuthToken } from './api.js';
 
 /* ============================================================
    THE VENTURE ORBITAL — application shell.
@@ -21,7 +21,43 @@ const PAGE_KEY = 'co.page';
 const EMAIL_KEY = 'co.userEmail';
 const VALID_PAGES = new Set(['home', 'contact', 'login', 'dashboard', 'admin-dashboard']);
 
+function readOAuthCallback() {
+  try {
+    const raw = window.location.hash.replace(/^#/, '');
+    if (!raw) return null;
+    const params = new URLSearchParams(raw);
+    const token = params.get('oauth_token');
+    const error = params.get('oauth_error');
+    if (!token && !error) return null;
+
+    const email = (params.get('oauth_email') || '').trim().toLowerCase();
+    const role = params.get('oauth_role') || 'client';
+    if (token) {
+      setAuthToken(token);
+      if (email) localStorage.setItem(EMAIL_KEY, email);
+      localStorage.setItem(PAGE_KEY, role === 'admin' ? 'admin-dashboard' : 'dashboard');
+    } else if (error) {
+      localStorage.setItem(PAGE_KEY, 'login');
+    }
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    return { token, email, role, error };
+  } catch { return null; }
+}
+
+const INITIAL_OAUTH = readOAuthCallback();
+
+function isContactUrl() {
+  try {
+    return window.location.hash === '#contact' || window.location.pathname === '/contact';
+  } catch { return false; }
+}
+
 function readStoredPage() {
+  if (INITIAL_OAUTH?.token) {
+    return INITIAL_OAUTH.role === 'admin' ? 'admin-dashboard' : 'dashboard';
+  }
+  if (INITIAL_OAUTH?.error) return 'login';
+  if (isContactUrl()) return 'home';
   try {
     const stored = localStorage.getItem(PAGE_KEY);
     return VALID_PAGES.has(stored) ? stored : 'home';
@@ -29,6 +65,7 @@ function readStoredPage() {
 }
 
 function readStoredEmail() {
+  if (INITIAL_OAUTH?.email) return INITIAL_OAUTH.email;
   try { return localStorage.getItem(EMAIL_KEY) || ''; } catch { return ''; }
 }
 
@@ -86,6 +123,15 @@ function App() {
   // Any 401 mid-session (an expired token) returns the user to the login screen.
   React.useEffect(() => onUnauthorized(() => setPage('login')), [setPage]);
 
+  // If opened with #contact or /contact, scroll straight to the Home page Contact section.
+  React.useEffect(() => {
+    if (page === 'home' && isContactUrl()) {
+      requestAnimationFrame(() => {
+        document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  }, [page]);
+
   const signOut = () => {
     apiLogout();
     setUserEmail('');
@@ -100,7 +146,6 @@ function App() {
           <Homepage
             onEnter={() => setPage('login')}
             onLogin={() => setPage('login')}
-            onContact={() => setPage('contact')}
           />
         </motion.div>
       </AnimatePresence>
@@ -122,6 +167,7 @@ function App() {
       <AnimatePresence mode="wait">
         <motion.div key="login" {...fade}>
           <Login
+            initialError={INITIAL_OAUTH?.error || ''}
             onLogin={(role, email) => {
               setUserEmail(email || '');
               setPage(role === 'admin' ? 'admin-dashboard' : 'dashboard');

@@ -12,6 +12,7 @@ import {
 import { Carousel, Card } from './AppleCardsCarousel.jsx';
 import { CardCarousel } from './ui/card-carousel.jsx';
 import PulpSenseHero from './PulpSenseHero.jsx';
+import { ContactSection } from './Contact.jsx';
 
 /* ============================================================
    ABSTRACT SVG GEOMETRY ARTWORK COMPONENTS FOR DOMAIN CARDS
@@ -162,7 +163,11 @@ const STATS = [
   { value: '1 / 0', label: 'Binary Verdict', icon: Binary },
 ];
 
-export default function Homepage({ onEnter, onLogin, onContact }) {
+export default function Homepage({ onEnter, onLogin }) {
+  const scrollToContact = () => {
+    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#FBFCFE] text-[#0B1B36] font-sans selection:bg-[#D4AF37] selection:text-[#FBFCFE]">
       {/* Background canvas */}
@@ -257,7 +262,7 @@ export default function Homepage({ onEnter, onLogin, onContact }) {
             </p>
           </div>
           <button
-            onClick={onContact || onEnter}
+            onClick={scrollToContact}
             className="inline-flex items-center justify-center gap-2.5 rounded-full border border-[#8B6508] bg-gradient-to-r from-[#B8860B] via-[#996515] to-[#78520A] px-8 py-3.5 text-sm font-bold text-[#FBFCFE] hover:shadow-[0_8px_25px_rgba(139,101,8,0.4)] transition-all cursor-pointer"
           >
             <span>Get in Touch</span>
@@ -266,8 +271,13 @@ export default function Homepage({ onEnter, onLogin, onContact }) {
         </div>
       </section>
 
+      {/* ===== CONTACT US SECTION (NO LOGIN REQUIRED — EMBEDDED ON HOME PAGE) ===== */}
+      <section id="contact" className="relative z-10 mx-auto max-w-7xl px-6 py-16 md:py-20">
+        <ContactSection />
+      </section>
+
       {/* ===== LUXURY EXECUTIVE FOOTER WITH DEEP MAROON BG ===== */}
-      <footer id="contact" className="relative z-10 bg-[#0B1B36] text-[#FBFCFE] border-t-2 border-[#D4AF37]/50 pt-12 pb-10 px-6 overflow-hidden">
+      <footer className="relative z-10 bg-[#0B1B36] text-[#FBFCFE] border-t-2 border-[#D4AF37]/50 pt-12 pb-10 px-6 overflow-hidden">
         {/* Subtle Background Radial Glow */}
         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_50%_0%,rgba(212,175,55,0.12)_0%,transparent_70%)]" />
         <div className="pointer-events-none absolute left-1/2 -top-24 h-48 w-96 -translate-x-1/2 rounded-full bg-[#F5D77F]/10 blur-[90px]" />
@@ -307,7 +317,7 @@ export default function Homepage({ onEnter, onLogin, onContact }) {
               </h5>
               <ul className="space-y-2 text-sm text-[#D7E3F4]">
                 <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">About Us</button></li>
-                <li><button onClick={onContact || onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Contact</button></li>
+                <li><button onClick={scrollToContact} className="hover:text-[#F5D77F] transition cursor-pointer">Contact</button></li>
                 <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Privacy</button></li>
               </ul>
             </div>

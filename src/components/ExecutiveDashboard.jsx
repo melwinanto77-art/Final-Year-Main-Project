@@ -716,10 +716,16 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail }) {
         setNewProjectForm(EMPTY_PROJECT_FORM);
         setWizardStep(0);
         setNavbarSection("track");
+        const emailNote = result?.email?.sent
+          ? "Your preliminary output scoring & strategic plan has been emailed to your inbox.\n\n"
+          : result?.email?.message
+            ? `Email status: ${result.email.message}\n\n`
+            : "";
         alert(
           "Report sent to admin for approval.\n\n" +
-          "Our team will review your submission with Orbita AI and publish your strategy report. " +
-          "You'll receive the final report by email once it's approved, and it will appear here in My Projects."
+          emailNote +
+          "Our team will review your submission with Orbita AI and publish your final strategy report. " +
+          "You'll also receive the final report by email once approved, and it will appear here in My Projects."
         );
         return;
       } catch (err) {

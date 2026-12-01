@@ -1,6 +1,7 @@
 """Email service — sends report DOCX to users after admin approval.
 Degrades gracefully: without SMTP config, logs instead of sending.
 """
+import html as html_lib
 import io
 import os
 import smtplib
@@ -200,35 +201,65 @@ def _build_report_html(report_data: dict) -> str:
 </html>"""
 
 
+def _resolve_recipient(client_data) -> str | None:
+    if isinstance(client_data, str):
+        return None
+    if isinstance(client_data, dict):
+        return (client_data.get("email") or "").strip() or None
+    return (getattr(client_data, "email", None) or "").strip() or None
+
+
+def _send_smtp_message(msg: MIMEMultipart, recipient_email: str, success_msg: str) -> dict:
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    if not smtp_host:
+        print(f"[EMAIL] SMTP not configured. Would send \"{msg['Subject']}\" to {recipient_email}")
+        return {"sent": False, "message": "SMTP not configured — email logged but not sent."}
+
+    try:
+        port = int(os.getenv("SMTP_PORT", "587"))
+        secure = os.getenv("SMTP_SECURE", "false").lower() == "true"
+        smtp_user = os.getenv("SMTP_USER", "").strip()
+        smtp_pass = os.getenv("SMTP_PASS", "").strip()
+        if port == 465:
+            with smtplib.SMTP_SSL(smtp_host, port, timeout=20) as server:
+                if smtp_user:
+                    server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, port, timeout=20) as server:
+                if secure or port == 587:
+                    server.ehlo()
+                    server.starttls()
+                    server.ehlo()
+                if smtp_user:
+                    server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+        return {"sent": True, "message": success_msg}
+    except Exception as e:
+        print(f"[EMAIL] Failed to send to {recipient_email}: {e}")
+        return {"sent": False, "message": f"Email failed: {e}"}
+
+
 def send_report_email(report_data: dict, client_data: dict) -> dict:
-    """Send the report as a .doc email attachment to the user.
+    """Send the report as a .docx email attachment to the user.
 
     Returns {"sent": bool, "message": str}.
     """
-    if isinstance(client_data, str):
-        recipient_email = None
-    else:
-        recipient_email = (client_data or {}).get("email") if isinstance(client_data, dict) else getattr(client_data, "email", None)
-
+    recipient_email = _resolve_recipient(client_data)
     if not recipient_email:
         return {"sent": False, "message": "No email address on file for this client."}
-
-    smtp_host = os.getenv("SMTP_HOST", "")
-    if not smtp_host:
-        print(f"[EMAIL] SMTP not configured. Would send report \"{report_data.get('name')}\" to {recipient_email}")
-        return {"sent": False, "message": "SMTP not configured — email logged but not sent."}
 
     html = _build_report_html(report_data)
     slug = _slug(report_data.get("name"))
 
     msg = MIMEMultipart()
-    msg["From"] = os.getenv("SMTP_FROM", '"The Venture Orbital" <reports@consciousorbit.com>')
+    msg["From"] = os.getenv("SMTP_FROM", '"The Venture Orbital" <reports@ventureorbital.com>')
     msg["To"] = recipient_email
     msg["Subject"] = f"Your Venture Strategy Report: {report_data.get('name', 'Report')}"
 
     msg.attach(MIMEText(html, "html"))
 
-    # Real Office Open XML .docx \u2014 python-docx renders a proper Word document
+    # Real Office Open XML .docx — python-docx renders a proper Word document
     # that any Office/Google Docs/LibreOffice client can open cleanly.
     try:
         docx_buf = build_report_docx(report_data, client_data if isinstance(client_data, dict) else None)
@@ -248,18 +279,175 @@ def send_report_email(report_data: dict, client_data: dict) -> dict:
         doc_attachment.add_header("Content-Disposition", "attachment", filename=f"{slug}-strategy-report.doc")
         msg.attach(doc_attachment)
 
+    return _send_smtp_message(msg, recipient_email, f"Report emailed to {recipient_email}")
+
+
+def _build_intake_plan_docx(report_data: dict, client_data: dict | None, intake_scoring: dict) -> io.BytesIO:
+    """Build a preliminary .docx containing intake module scores and strategic plan."""
+    from docx import Document
+    from docx.shared import Pt, RGBColor, Inches
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    doc = Document()
+    for section in doc.sections:
+        section.left_margin = Inches(0.85)
+        section.right_margin = Inches(0.85)
+        section.top_margin = Inches(0.8)
+        section.bottom_margin = Inches(0.8)
+
+    venture_name = report_data.get("name", "Venture Submission")
+    title = doc.add_heading(f"{venture_name} — Intake Scoring & Strategic Plan", level=0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    sub = doc.add_paragraph()
+    sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    rsub = sub.add_run("Regarding your venture submission from The Venture Orbital")
+    rsub.italic = True
+    rsub.font.size = Pt(10.5)
+    rsub.font.color.rgb = RGBColor(0x55, 0x55, 0x55)
+
+    score_p = doc.add_paragraph()
+    score_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    rs = score_p.add_run(
+        f"Preliminary Orbital Score: {intake_scoring.get('overallScore', 0)}/100  "
+        f"({intake_scoring.get('readinessBand', 'EVALUATED')} · {intake_scoring.get('preliminaryVerdict', 'REVIEWING')})"
+    )
+    rs.bold = True
+    rs.font.size = Pt(14)
+    rs.font.color.rgb = RGBColor(0xB8, 0x86, 0x0B)
+
+    doc.add_heading("Module-by-Module Output Scoring", level=1)
+    modules_list = intake_scoring.get("modules") or []
+    if modules_list:
+        table = doc.add_table(rows=1, cols=3)
+        table.style = "Light Grid Accent 1"
+        hdr = table.rows[0].cells
+        hdr[0].text = "Module"
+        hdr[1].text = "Score"
+        hdr[2].text = "Key Insight"
+        for item in modules_list:
+            row = table.add_row().cells
+            row[0].text = str(item.get("title", item.get("key", "")))
+            row[1].text = f"{item.get('score', 0)}/100"
+            row[2].text = str(item.get("summary", ""))
+
+    plan_items = intake_scoring.get("plan") or []
+    if plan_items:
+        doc.add_heading("Recommended Strategic Plan & Next Steps", level=1)
+        for step in plan_items:
+            doc.add_paragraph(str(step), style="List Bullet")
+
+    doc.add_paragraph()
+    regards = doc.add_paragraph()
+    regards.add_run("Regards,\nThe Venture Orbital Team").italic = True
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def _build_intake_scoring_html(report_data: dict, client_data: dict | None, intake_scoring: dict) -> str:
+    esc = html_lib.escape
+    venture_name = esc(str(report_data.get("name", "Your Venture")))
+    founder_name = esc(str((client_data or {}).get("contact") or (client_data or {}).get("company") or "Founder"))
+    overall = intake_scoring.get("overallScore", 0)
+    band = esc(str(intake_scoring.get("readinessBand", "EVALUATED")))
+    verdict = esc(str(intake_scoring.get("preliminaryVerdict", "PENDING ADMIN REVIEW")))
+
+    rows_html = ""
+    for m in intake_scoring.get("modules") or []:
+        m_title = esc(str(m.get("title", m.get("key", ""))))
+        m_score = int(m.get("score", 0))
+        m_summary = esc(str(m.get("summary", "")))
+        badge_color = "#16a34a" if m_score >= 75 else "#b8860b" if m_score >= 55 else "#dc2626"
+        rows_html += (
+            f"<tr>"
+            f"<td style='padding:10px 12px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#0B1B36;'>{m_title}</td>"
+            f"<td style='padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:bold;color:{badge_color};'>{m_score}/100</td>"
+            f"<td style='padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#334155;'>{m_summary}</td>"
+            f"</tr>"
+        )
+
+    plan_html = "".join(
+        f"<li style='margin-bottom:8px;color:#1e293b;'>{esc(str(p))}</li>"
+        for p in (intake_scoring.get("plan") or [])
+    )
+
+    return f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>The Venture Orbital — Intake Scoring &amp; Plan</title></head>
+<body style="font-family: Arial, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px; color: #0B1B36; background: #FBFCFE;">
+  <div style="background: #0B1B36; color: #FBFCFE; padding: 24px; border-radius: 14px; border-bottom: 4px solid #D4AF37;">
+    <p style="margin: 0 0 6px 0; font-size: 11px; letter-spacing: 2px; color: #F5D77F; text-transform: uppercase;">Regarding Your Submission · The Venture Orbital</p>
+    <h1 style="margin: 0; font-size: 24px; color: #FBFCFE;">{venture_name}</h1>
+  </div>
+
+  <p style="margin-top: 20px; font-size: 15px; line-height: 1.6;">
+    Hello <strong>{founder_name}</strong>,<br><br>
+    Greetings from <strong>The Venture Orbital</strong>! Regarding the venture intake you submitted, our analytical engines have generated your preliminary output scoring and strategic plan below. Your submission is now queued for final administrator review and verdict publication.
+  </p>
+
+  <div style="background: #FAF5E6; border: 2px solid #D4AF37; border-radius: 12px; padding: 18px 22px; margin: 20px 0;">
+    <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #B8860B; font-weight: bold;">Venture Orbital Preliminary Score</div>
+    <div style="font-size: 32px; font-weight: bold; color: #0B1B36; margin: 4px 0;">{overall}/100</div>
+    <div style="font-size: 13px; color: #3D5A80; font-weight: bold;">Readiness Band: {band} &nbsp;|&nbsp; Preliminary Signal: {verdict}</div>
+  </div>
+
+  <h2 style="font-size: 17px; color: #0B1B36; border-bottom: 2px solid #D4AF37; padding-bottom: 6px;">Output Scoring Breakdown</h2>
+  <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 22px;">
+    <thead>
+      <tr style="background: #0B1B36; color: #F5D77F;">
+        <th style="padding: 10px 12px; text-align: left;">Engine</th>
+        <th style="padding: 10px 12px; text-align: center;">Score</th>
+        <th style="padding: 10px 12px; text-align: left;">Output Summary</th>
+      </tr>
+    </thead>
+    <tbody>{rows_html}</tbody>
+  </table>
+
+  <h2 style="font-size: 17px; color: #0B1B36; border-bottom: 2px solid #D4AF37; padding-bottom: 6px;">Recommended Strategic Plan</h2>
+  <ul style="padding-left: 20px; line-height: 1.6; font-size: 14px;">{plan_html}</ul>
+
+  <div style="margin-top: 28px; padding-top: 16px; border-top: 1px solid #cbd5e1; font-size: 14px; color: #334155;">
+    <p style="margin: 0;">Regards,</p>
+    <p style="margin: 4px 0 0 0; font-weight: bold; color: #0B1B36;">The Venture Orbital</p>
+    <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">Every great idea deserves a verdict backed by evidence.</p>
+  </div>
+</body>
+</html>"""
+
+
+def send_intake_scoring_email(report_data: dict, client_data: dict | None, intake_scoring: dict) -> dict:
+    """Automatically email the client their intake scoring & strategic plan right after submission."""
+    recipient_email = _resolve_recipient(client_data)
+    if not recipient_email:
+        return {"sent": False, "message": "No client email address on file."}
+
+    html = _build_intake_scoring_html(report_data, client_data, intake_scoring)
+    slug = _slug(report_data.get("name"))
+
+    msg = MIMEMultipart()
+    msg["From"] = os.getenv("SMTP_FROM", '"The Venture Orbital" <reports@ventureorbital.com>')
+    msg["To"] = recipient_email
+    msg["Subject"] = f"Regarding Your Venture Orbital Intake Scoring & Plan: {report_data.get('name', 'Venture')}"
+    msg.attach(MIMEText(html, "html"))
+
     try:
-        port = int(os.getenv("SMTP_PORT", "587"))
-        secure = os.getenv("SMTP_SECURE", "false").lower() == "true"
-        with smtplib.SMTP(smtp_host, port) as server:
-            if secure:
-                server.starttls()
-            smtp_user = os.getenv("SMTP_USER", "")
-            smtp_pass = os.getenv("SMTP_PASS", "")
-            if smtp_user:
-                server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-        return {"sent": True, "message": f"Report emailed to {recipient_email}"}
+        docx_buf = _build_intake_plan_docx(report_data, client_data, intake_scoring)
+        docx_attachment = MIMEApplication(
+            docx_buf.read(),
+            _subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        docx_attachment.add_header(
+            "Content-Disposition", "attachment", filename=f"{slug}-intake-scoring-plan.docx"
+        )
+        msg.attach(docx_attachment)
     except Exception as e:
-        print(f"[EMAIL] Failed to send to {recipient_email}: {e}")
-        return {"sent": False, "message": f"Email failed: {e}"}
+        print(f"[EMAIL] Intake .docx render failed ({e}); sending HTML email only.")
+
+    return _send_smtp_message(
+        msg,
+        recipient_email,
+        f"Intake scoring & plan emailed to {recipient_email}",
+    )

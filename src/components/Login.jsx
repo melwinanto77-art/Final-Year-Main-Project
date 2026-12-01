@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { login as apiLogin } from "../api.js";
+import { getGoogleLoginUrl, getGoogleOAuthConfig, login as apiLogin } from "../api.js";
 import { ArrowLeft, Eye, EyeOff, ShieldCheck, UserCheck, Sparkles } from "lucide-react";
 
 /* Credentials are verified by the API against hashed passwords — there is no
@@ -7,7 +7,7 @@ import { ArrowLeft, Eye, EyeOff, ShieldCheck, UserCheck, Sparkles } from "lucide
    admin@ventureorbital.com and founder@ventureorbital.com; change them before this is
    exposed to anything real. */
 
-export default function Login({ onLogin, onBack }) {
+export default function Login({ onLogin, onBack, initialError = "" }) {
   // isAdmin: false -> Executive Sign in, true -> Admin Sign in (Triggers 3D Card Flip)
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -21,9 +21,33 @@ export default function Login({ onLogin, onBack }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
 
   const [submitting, setSubmitting] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setOauthLoading(true);
+    setError("");
+    try {
+      const cfg = await getGoogleOAuthConfig();
+      if (!cfg?.enabled) {
+        setError(
+          `Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in server_python/.env (Redirect URI: ${cfg?.redirectUri || "http://localhost:8000/api/auth/google/callback"}).`
+        );
+        setOauthLoading(false);
+        return;
+      }
+      window.location.assign(getGoogleLoginUrl());
+    } catch (err) {
+      setError(
+        err?.name === "ApiUnavailable"
+          ? "Cannot reach the server. Start the backend and try again."
+          : err?.message || "Could not start Google sign-in."
+      );
+      setOauthLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -156,7 +180,7 @@ export default function Login({ onLogin, onBack }) {
         </div>
 
         {/* 3D FLIP CARD CONTAINER */}
-        <div className="w-full h-[420px] [perspective:1000px]">
+        <div className="w-full h-[475px] [perspective:1000px]">
           <div
             className={`relative w-full h-full transition-transform duration-700 [transform-style:preserve-3d] ${
               isAdmin ? "[transform:rotateY(180deg)]" : ""
@@ -283,10 +307,34 @@ export default function Login({ onLogin, onBack }) {
 
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="w-full rounded-full border border-[#D4AF37] bg-[#0B1B36] hover:bg-[#16294D] active:scale-[0.98] py-3 text-xs font-bold text-[#F5D77F] shadow-md transition cursor-pointer mt-1 disabled:opacity-60"
+                  disabled={submitting || oauthLoading}
+                  className="w-full rounded-full border border-[#D4AF37] bg-[#0B1B36] hover:bg-[#16294D] active:scale-[0.98] py-2.5 text-xs font-bold text-[#F5D77F] shadow-md transition cursor-pointer mt-1 disabled:opacity-60"
                 >
                   {submitting ? "Signing in…" : isSignUp ? "Sign up & Create Account" : "Sign in"}
+                </button>
+
+                {/* Google OAuth Divider & Button for real clients */}
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-grow border-t border-[#D4AF37]/30" />
+                  <span className="mx-2.5 text-[0.62rem] font-mono uppercase tracking-wider text-[#3D5A80]">
+                    or
+                  </span>
+                  <div className="flex-grow border-t border-[#D4AF37]/30" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={submitting || oauthLoading}
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-full border border-[#0B1B36]/25 bg-white hover:bg-[#EDF2F9] active:scale-[0.98] py-2.5 text-xs font-bold text-[#0B1B36] shadow-xs transition cursor-pointer disabled:opacity-60"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                  </svg>
+                  <span>{oauthLoading ? "Redirecting to Google…" : "Continue with Google"}</span>
                 </button>
               </form>
 

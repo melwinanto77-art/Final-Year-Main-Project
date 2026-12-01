@@ -39,7 +39,7 @@ from state import (
     pipeline_progress,
 )
 from modules import get_module, module_catalogue, run_module
-from scoring import verdict
+from scoring import js_round, verdict
 from routers.orbita import router as orbita_router
 from routers.review import router as review_router
 from routers.documents import router as documents_router
@@ -49,7 +49,7 @@ from routers.assessment import router as assessment_router
 from routers.auth_routes import router as auth_router
 from auth import current_user, is_admin, owner_email, require_admin, require_user, seed_default_users
 from strength import score_band, data_band
-from integrations.email import build_report_docx
+from integrations.email import build_report_docx, send_intake_scoring_email
 
 Base.metadata.create_all(bind=engine)
 
@@ -359,6 +359,102 @@ def list_modules():
 
 # ---------- reports ----------
 
+def _summarize_module_output(key: str, output: dict, score: int) -> str:
+    if not isinstance(output, dict):
+        return f'Evaluated at {score}/100.'
+    if key == 'marketSize':
+        som = output.get('som') or output.get('sam') or output.get('tam')
+        return f"Estimated SOM {som:,} ({output.get('currency', 'USD')})." if isinstance(som, (int, float)) else f'Market sizing score {score}/100.'
+    if key == 'feasibility':
+        return f"Verdict: {output.get('verdict', 'EVALUATED')} (composite viability {score}/100)."
+    if key == 'pricing':
+        pos = output.get('positioning') or output.get('recommendedTier') or 'market-aligned'
+        return f"Positioning: {pos} (pricing score {score}/100)."
+    if key == 'gtm':
+        channels = output.get('recommendedChannels') or output.get('channels') or []
+        ch_str = ', '.join(str(c) for c in channels[:3]) if isinstance(channels, list) and channels else 'multi-channel'
+        return f"Focus channels: {ch_str}."
+    if key == 'okr':
+        return f"Execution roadmap alignment scored {score}/100."
+    if key == 'industryReport':
+        dec = output.get('decision') or {}
+        return f"Consolidated signal: {dec.get('label', 'REVIEW')} ({score}/100)."
+    return f"Engine score: {score}/100."
+
+
+def _compute_intake_scoring_and_plan(intake_data: Dict[str, Any], report_json: Dict[str, Any]) -> Dict[str, Any]:
+    """Run the analytical engines in-memory on intake submission for instant client email feedback."""
+    order = [
+        'customerDiscovery', 'profiling', 'businessModelValidation',
+        'marketSize', 'feasibility', 'pricing', 'marketResearch', 'gtm', 'okr',
+    ]
+    module_results: Dict[str, Any] = {}
+    items: List[Dict[str, Any]] = []
+    plan: List[str] = []
+
+    for key in order:
+        raw_input = intake_data.get(key)
+        mod = get_module(key)
+        if not mod or not isinstance(raw_input, dict):
+            continue
+        try:
+            outcome = run_module(key, raw_input, {'report': report_json, 'moduleResults': module_results})
+        except Exception:
+            continue
+        score = int(js_round(outcome.get('score') or 0))
+        output = outcome.get('output') or {}
+        module_results[key] = {'moduleKey': key, 'score': score, 'output': output}
+        items.append({
+            'key': key,
+            'title': mod.TITLE,
+            'score': score,
+            'summary': _summarize_module_output(key, output, score),
+        })
+
+    if isinstance(intake_data.get('industryReport'), dict) and get_module('industryReport'):
+        try:
+            ir_out = run_module('industryReport', intake_data['industryReport'], {
+                'report': report_json,
+                'moduleResults': module_results,
+            })
+            ir_score = int(js_round(ir_out.get('score') or 0))
+            items.append({
+                'key': 'industryReport',
+                'title': get_module('industryReport').TITLE,
+                'score': ir_score,
+                'summary': _summarize_module_output('industryReport', ir_out.get('output') or {}, ir_score),
+            })
+        except Exception:
+            pass
+
+    overall = js_round(sum(m['score'] for m in items) / len(items)) if items else 0
+    band = score_band(overall)
+    preliminary_verdict = 'GO (STRONG)' if overall >= 75 else 'CONDITIONAL / REFINE' if overall >= 55 else 'PIVOT / STRENGTHEN'
+
+    # Actionable strategic plan derived from the scored modules
+    sorted_weak = sorted(items, key=lambda x: x['score'])
+    if sorted_weak:
+        weakest = sorted_weak[0]
+        plan.append(
+            f"Priority Focus — {weakest['title']} ({weakest['score']}/100): Strengthen underlying evidence and operational inputs in this area before scaling."
+        )
+    if 'gtm' in module_results:
+        plan.append(f"Go-To-Market Plan: { _summarize_module_output('gtm', module_results['gtm']['output'], module_results['gtm']['score']) }")
+    if 'marketSize' in module_results:
+        plan.append(f"Market Sizing & Conversion: { _summarize_module_output('marketSize', module_results['marketSize']['output'], module_results['marketSize']['score']) }")
+    if 'pricing' in module_results:
+        plan.append(f"Pricing Strategy: { _summarize_module_output('pricing', module_results['pricing']['output'], module_results['pricing']['score']) }")
+    plan.append("Next Step: Upload supporting pitch deck or traction proofs in the Client Portal and await final Administrator review & official GO/PIVOT publication.")
+
+    return {
+        'overallScore': overall,
+        'readinessBand': band.get('label', 'EVALUATED') if isinstance(band, dict) else str(band),
+        'preliminaryVerdict': preliminary_verdict,
+        'modules': items,
+        'plan': plan,
+    }
+
+
 @app.post('/api/reports', status_code=201)
 def create_report(payload: ReportCreateSchema, db: Session = Depends(get_db),
                   user=Depends(require_user)):
@@ -416,7 +512,21 @@ def create_report(payload: ReportCreateSchema, db: Session = Depends(get_db),
     db.add(report)
     db.commit()
     db.refresh(report)
-    return {'report': _report_json(db, report)}
+
+    report_json = _report_json(db, report)
+    email_result = None
+    intake_scoring = None
+    if payload.intakeData:
+        intake_scoring = _compute_intake_scoring_and_plan(payload.intakeData, report_json)
+        client_obj = _client_for(db, report)
+        client_payload = client_obj.to_json() if client_obj else {}
+        if not client_payload.get('email'):
+            client_payload['email'] = owner_email(user)
+        if not client_payload.get('contact') and user.get('name'):
+            client_payload['contact'] = user.get('name')
+        email_result = send_intake_scoring_email(report_json, client_payload, intake_scoring)
+
+    return {'report': report_json, 'intakeScoring': intake_scoring, 'email': email_result}
 
 
 @app.get('/api/reports')
