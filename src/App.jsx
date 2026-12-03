@@ -6,7 +6,7 @@ import Login from './components/Login.jsx';
 import Contact from './components/Contact.jsx';
 import ExecutiveDashboard from './components/ExecutiveDashboard.jsx';
 import AdminDashboard from './components/AdminDashboard.jsx';
-import { fetchCurrentUser, logout as apiLogout, onUnauthorized, setAuthToken } from './api.js';
+import { fetchCurrentUser, getAuthToken, logout as apiLogout, onUnauthorized, setAuthToken } from './api.js';
 
 /* ============================================================
    THE VENTURE ORBITAL — application shell.
@@ -20,7 +20,21 @@ import { fetchCurrentUser, logout as apiLogout, onUnauthorized, setAuthToken } f
 const PAGE_KEY = 'co.page';
 const EMAIL_KEY = 'co.userEmail';
 const NAME_KEY = 'co.userName';
+const EXEC_TAB_KEY = 'co.execTab';
+const ADMIN_TAB_KEY = 'co.adminTab';
 const VALID_PAGES = new Set(['home', 'contact', 'login', 'dashboard', 'admin-dashboard']);
+const PAGE_PATHS = {
+  home: '/',
+  contact: '/#contact',
+  login: '/login',
+  dashboard: '/dashboard',
+  'admin-dashboard': '/admin-dashboard',
+};
+const PATH_TO_PAGE = {
+  '/login': 'login',
+  '/dashboard': 'dashboard',
+  '/admin-dashboard': 'admin-dashboard',
+};
 
 function readOAuthCallback() {
   try {
@@ -63,8 +77,22 @@ function readStoredPage() {
   if (INITIAL_OAUTH?.error) return 'login';
   if (isContactUrl()) return 'home';
   try {
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const fromPath = PATH_TO_PAGE[path];
+    if (fromPath) {
+      if ((fromPath === 'dashboard' || fromPath === 'admin-dashboard') && !getAuthToken()) {
+        return 'login';
+      }
+      return fromPath;
+    }
     const stored = localStorage.getItem(PAGE_KEY);
-    return VALID_PAGES.has(stored) ? stored : 'home';
+    if (VALID_PAGES.has(stored)) {
+      if ((stored === 'dashboard' || stored === 'admin-dashboard') && !getAuthToken()) {
+        return 'login';
+      }
+      return stored;
+    }
+    return 'home';
   } catch { return 'home'; }
 }
 
@@ -99,6 +127,10 @@ function App() {
     try {
       if (next === 'home') localStorage.removeItem(PAGE_KEY);
       else localStorage.setItem(PAGE_KEY, next);
+      const nextUrl = PAGE_PATHS[next] || '/';
+      if (window.location.pathname + window.location.hash !== nextUrl) {
+        window.history.replaceState(null, '', nextUrl);
+      }
     } catch { /* storage disabled — in-memory only */ }
   }, []);
 
@@ -142,19 +174,31 @@ function App() {
   // Any 401 mid-session (an expired token) returns the user to the login screen.
   React.useEffect(() => onUnauthorized(() => setPage('login')), [setPage]);
 
-  // If opened with #contact or /contact, scroll straight to the Home page Contact section.
+  // If opened with #contact or /contact, scroll straight to the Home page Contact section;
+  // otherwise keep the browser URL aligned with the current active page.
   React.useEffect(() => {
     if (page === 'home' && isContactUrl()) {
       requestAnimationFrame(() => {
         document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
       });
+      return;
     }
+    try {
+      const target = PAGE_PATHS[page];
+      if (target && page !== 'home' && window.location.pathname !== target) {
+        window.history.replaceState(null, '', target);
+      }
+    } catch { /* ignore */ }
   }, [page]);
 
   const signOut = () => {
     apiLogout();
     setUserEmail('');
     setUserName('');
+    try {
+      localStorage.removeItem(EXEC_TAB_KEY);
+      localStorage.removeItem(ADMIN_TAB_KEY);
+    } catch { /* ignore */ }
     setPage('home');
   };
 

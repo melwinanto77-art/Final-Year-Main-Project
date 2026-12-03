@@ -419,8 +419,18 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
     return firstPart ? firstPart.charAt(0).toUpperCase() + firstPart.slice(1) : "Executive";
   })();
   const emailInitials = emailName.slice(0, 2).toUpperCase();
-  // Navigation & View States
-  const [navbarSection, setNavbarSection] = useState("intake"); // 'intake' | 'modules' | 'track' | 'engines' | 'queries'
+  // Navigation & View States (persisted across browser refresh)
+  const EXEC_SECTIONS = new Set(["intake", "track", "documents", "brand-equity", "queries", "modules", "engines"]);
+  const [navbarSection, setNavbarSectionState] = useState(() => {
+    try {
+      const saved = localStorage.getItem("co.execTab");
+      return EXEC_SECTIONS.has(saved) ? saved : "intake";
+    } catch { return "intake"; }
+  });
+  const setNavbarSection = React.useCallback((next) => {
+    setNavbarSectionState(next);
+    try { localStorage.setItem("co.execTab", next); } catch { /* ignore */ }
+  }, []);
   const [engineTab, setEngineTab] = useState("startup");
   const [searchQuery, setSearchQuery] = useState("");
   

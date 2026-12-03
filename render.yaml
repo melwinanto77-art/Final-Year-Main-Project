@@ -19,7 +19,7 @@ services:
       - key: AUTH_SECRET
         generateValue: true
       - key: TOKEN_TTL_HOURS
-        value: "24"
+        value: "168"
       - key: GEMINI_API_KEY
         sync: false
       - key: GOOGLE_CLIENT_ID

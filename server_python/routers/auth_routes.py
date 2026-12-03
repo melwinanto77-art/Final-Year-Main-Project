@@ -270,9 +270,34 @@ def google_oauth_callback(
 
 @router.get("/me")
 def me(request: Request, db: Session = Depends(get_db)):
-    """Confirm a stored token is still valid — used on page load."""
+    """Confirm a stored token is still valid — used on page refresh."""
     claims = require_user(request)
+    email = (claims.get("email") or "").strip().lower()
+
     user = db.query(UserModel).filter(UserModel.id == claims["sub"]).first()
-    if not user or user.is_active != "yes":
-        raise ApiError(401, "Session is no longer valid.")
-    return {"user": user.to_json()}
+    if not user and email:
+        user = db.query(UserModel).filter(UserModel.email == email).first()
+
+    if user:
+        if user.is_active != "yes":
+            raise ApiError(401, "Session is no longer valid.")
+        return {"user": user.to_json()}
+
+    # If the HMAC-signed token is valid & unexpired but the ephemeral SQLite DB
+    # was reset after a deploy/restart, restore the client session cleanly.
+    if email and claims.get("role") == "client":
+        user = UserModel(
+            id=claims["sub"],
+            email=email,
+            password_hash=hash_password(secrets.token_hex(24)),
+            role="client",
+            full_name=(claims.get("name") or email.split("@")[0]).strip(),
+            is_active="yes",
+            last_login_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return {"user": user.to_json()}
+
+    raise ApiError(401, "Session is no longer valid.")

@@ -282,8 +282,18 @@ const INITIAL_TICKETS = [];
 
 
 export default function AdminDashboard({ onLogout, onGoHome }) {
-  // Navigation State
-  const [activeNav, setActiveNav] = useState("all-modules");
+  // Navigation State (persisted across browser refresh)
+  const ADMIN_SECTIONS = new Set(["all-modules", "client-forms", "registrations", "report-tracking", "queries-investigation", "client-documents"]);
+  const [activeNav, setActiveNavState] = useState(() => {
+    try {
+      const saved = localStorage.getItem("co.adminTab");
+      return ADMIN_SECTIONS.has(saved) ? saved : "all-modules";
+    } catch { return "all-modules"; }
+  });
+  const setActiveNav = React.useCallback((next) => {
+    setActiveNavState(next);
+    try { localStorage.setItem("co.adminTab", next); } catch { /* ignore */ }
+  }, []);
 
   // Search & Global state
   const [searchQuery, setSearchQuery] = useState("");
