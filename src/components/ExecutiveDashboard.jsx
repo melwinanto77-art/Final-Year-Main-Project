@@ -404,15 +404,19 @@ const INITIAL_QUERIES = [];
    client posts real questions. */
 
 
-export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail }) {
-  /* Display name derived from the signed-in email's domain:
-     founder@venture.io -> "Venture". Falls back to the mailbox name,
-     then to a generic label when no email was captured. */
+export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, userName }) {
+  /* Display name: prefer the client's real first name from their Google/user
+     profile (e.g. "Melwin Anto" -> "Melwin"), otherwise derive cleanly from
+     the email mailbox before '@' (never the domain like "Gmail"). */
   const emailName = (() => {
+    const profileFirst = (userName || "").trim().split(/\s+/)[0] || "";
+    if (profileFirst) {
+      return profileFirst.charAt(0).toUpperCase() + profileFirst.slice(1);
+    }
     const email = (userEmail || "").trim();
-    const [mailbox, domain] = email.split("@");
-    const base = (domain || "").split(".")[0] || mailbox || "";
-    return base ? base.charAt(0).toUpperCase() + base.slice(1) : "Executive";
+    const mailbox = email.split("@")[0] || "";
+    const firstPart = mailbox.split(/[._-]/)[0].replace(/\d+$/, "") || mailbox;
+    return firstPart ? firstPart.charAt(0).toUpperCase() + firstPart.slice(1) : "Executive";
   })();
   const emailInitials = emailName.slice(0, 2).toUpperCase();
   // Navigation & View States

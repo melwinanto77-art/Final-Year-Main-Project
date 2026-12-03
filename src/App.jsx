@@ -19,6 +19,7 @@ import { fetchCurrentUser, logout as apiLogout, onUnauthorized, setAuthToken } f
 
 const PAGE_KEY = 'co.page';
 const EMAIL_KEY = 'co.userEmail';
+const NAME_KEY = 'co.userName';
 const VALID_PAGES = new Set(['home', 'contact', 'login', 'dashboard', 'admin-dashboard']);
 
 function readOAuthCallback() {
@@ -32,15 +33,18 @@ function readOAuthCallback() {
 
     const email = (params.get('oauth_email') || '').trim().toLowerCase();
     const role = params.get('oauth_role') || 'client';
+    const name = (params.get('oauth_name') || '').trim();
     if (token) {
       setAuthToken(token);
       if (email) localStorage.setItem(EMAIL_KEY, email);
+      if (name) localStorage.setItem(NAME_KEY, name);
+      else localStorage.removeItem(NAME_KEY);
       localStorage.setItem(PAGE_KEY, role === 'admin' ? 'admin-dashboard' : 'dashboard');
     } else if (error) {
       localStorage.setItem(PAGE_KEY, 'login');
     }
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    return { token, email, role, error };
+    return { token, email, role, name, error };
   } catch { return null; }
 }
 
@@ -69,6 +73,11 @@ function readStoredEmail() {
   try { return localStorage.getItem(EMAIL_KEY) || ''; } catch { return ''; }
 }
 
+function readStoredName() {
+  if (INITIAL_OAUTH?.name) return INITIAL_OAUTH.name;
+  try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; }
+}
+
 /** Shared page transition. */
 const fade = {
   initial: { opacity: 0 },
@@ -80,6 +89,7 @@ const fade = {
 function App() {
   const [page, setPageState] = useState(readStoredPage);
   const [userEmail, setUserEmailState] = useState(readStoredEmail);
+  const [userName, setUserNameState] = useState(readStoredName);
 
   /* Wrap the setters so every navigation and login/logout persists. Never
      write from useEffect: React strict-mode double-mounts would clobber the
@@ -100,6 +110,14 @@ function App() {
     } catch { /* ignore */ }
   }, []);
 
+  const setUserName = React.useCallback((next) => {
+    setUserNameState(next || '');
+    try {
+      if (next) localStorage.setItem(NAME_KEY, next);
+      else localStorage.removeItem(NAME_KEY);
+    } catch { /* ignore */ }
+  }, []);
+
   /* A stored page is only trustworthy while the session behind it is. On load,
      confirm the token with the server; if it has expired or was tampered with,
      drop back to the login screen rather than rendering a dashboard that
@@ -111,6 +129,7 @@ function App() {
     fetchCurrentUser()
       .then((data) => {
         if (!cancelled && data?.user?.email) setUserEmail(data.user.email);
+        if (!cancelled && data?.user?.fullName) setUserName(data.user.fullName);
       })
       .catch((err) => {
         // A network failure is not an auth failure — leave the user in place
@@ -118,7 +137,7 @@ function App() {
         if (!cancelled && err?.status === 401) setPage('login');
       });
     return () => { cancelled = true; };
-  }, [page, setPage, setUserEmail]);
+  }, [page, setPage, setUserEmail, setUserName]);
 
   // Any 401 mid-session (an expired token) returns the user to the login screen.
   React.useEffect(() => onUnauthorized(() => setPage('login')), [setPage]);
@@ -135,6 +154,7 @@ function App() {
   const signOut = () => {
     apiLogout();
     setUserEmail('');
+    setUserName('');
     setPage('home');
   };
 
@@ -168,8 +188,9 @@ function App() {
         <motion.div key="login" {...fade}>
           <Login
             initialError={INITIAL_OAUTH?.error || ''}
-            onLogin={(role, email) => {
+            onLogin={(role, email, name) => {
               setUserEmail(email || '');
+              setUserName(name || '');
               setPage(role === 'admin' ? 'admin-dashboard' : 'dashboard');
             }}
             onBack={() => setPage('home')}
@@ -196,6 +217,7 @@ function App() {
           onLogout={signOut}
           onGoHome={() => setPage('home')}
           userEmail={userEmail}
+          userName={userName}
         />
       </motion.div>
     </AnimatePresence>

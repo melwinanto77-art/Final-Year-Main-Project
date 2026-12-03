@@ -68,7 +68,7 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
     try {
       const data = await apiLogin(email.trim(), password, isAdmin ? "admin" : "client");
       const role = data?.user?.role === "admin" ? "admin" : "executive";
-      if (onLogin) onLogin(role, data?.user?.email || email.trim().toLowerCase());
+      if (onLogin) onLogin(role, data?.user?.email || email.trim().toLowerCase(), data?.user?.fullName || "");
     } catch (err) {
       setError(
         err?.name === "ApiUnavailable"

@@ -187,7 +187,7 @@ def google_oauth_callback(
         db.add(user)
     elif user.is_active != "yes":
         return _frontend_error_redirect(frontend_url, "This account has been disabled.")
-    elif not user.full_name and full_name:
+    elif full_name and user.full_name != full_name:
         user.full_name = full_name
 
     user.last_login_at = datetime.now(timezone.utc)
@@ -199,6 +199,7 @@ def google_oauth_callback(
         "oauth_token": session_token,
         "oauth_email": user.email,
         "oauth_role": user.role,
+        "oauth_name": user.full_name or "",
     })
     return RedirectResponse(f"{frontend_url}/#{fragment}")
 
