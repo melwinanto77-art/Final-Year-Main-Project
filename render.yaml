@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: venture-orbital-api
+    runtime: python
+    rootDir: server_python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: CORS_ORIGIN
+        value: https://ventureorbital.online,https://www.ventureorbital.online
+      - key: FRONTEND_URL
+        value: https://ventureorbital.online
+      - key: GOOGLE_REDIRECT_URI
+        value: https://api.ventureorbital.online/api/auth/google/callback
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: TOKEN_TTL_HOURS
+        value: "24"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        value: '"The Venture Orbital" <dywebixtechnologies@gmail.com>'

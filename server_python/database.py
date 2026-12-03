@@ -22,6 +22,8 @@ POSTGRES_URI = os.getenv(
     "DATABASE_URL",
     os.getenv("POSTGRES_URI", "postgresql://postgres:postgres@127.0.0.1:5432/conscious_orbit")
 )
+if POSTGRES_URI.startswith("postgres://"):
+    POSTGRES_URI = POSTGRES_URI.replace("postgres://", "postgresql://", 1)
 
 # SQLite Fallback DB File. v2: the schema gained the full pipeline columns
 # (transitions, module_results, clients) — a fresh filename avoids crashing
