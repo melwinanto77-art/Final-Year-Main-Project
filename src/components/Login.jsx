@@ -392,11 +392,11 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
                     Admin Email / ID
                   </label>
                   <input
-                    type="email"
+                    type="text"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@ventureorbital.com"
+                    placeholder="ventureorbital.com"
                     className="w-full rounded-xl border border-[#D4AF37]/50 bg-[#050E1D] px-3.5 py-2 text-xs text-[#FBFCFE] placeholder-[#F5D77F]/40 focus:border-[#D4AF37] focus:outline-none transition shadow-xs font-sans"
                   />
                 </div>

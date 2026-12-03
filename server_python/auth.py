@@ -175,8 +175,8 @@ def owner_email(user) -> str:
 
 DEFAULT_ACCOUNTS = [
     {
-        "email": "admin@ventureorbital.com",
-        "password": "admin123",
+        "email": "ventureorbital.com",
+        "password": "123456",
         "role": "admin",
         "full_name": "Administrator",
     },
@@ -190,7 +190,7 @@ DEFAULT_ACCOUNTS = [
 
 
 def seed_default_users(db: Session):
-    """Create the two known accounts on first run.
+    """Create the two known accounts on first run (and migrate legacy admin ID).
 
     These keep the existing demo logins working. They are development
     credentials — change them before this is exposed to anything real.
@@ -198,6 +198,21 @@ def seed_default_users(db: Session):
     from models import UserModel  # imported here to avoid a circular import
 
     created = []
+    changed = False
+    # Migrate legacy admin@ventureorbital.com -> ventureorbital.com if present
+    legacy_admin = db.query(UserModel).filter(UserModel.email == "admin@ventureorbital.com").first()
+    new_admin = db.query(UserModel).filter(UserModel.email == "ventureorbital.com").first()
+    if legacy_admin and not new_admin:
+        legacy_admin.email = "ventureorbital.com"
+        legacy_admin.password_hash = hash_password("123456")
+        db.flush()
+        created.append("ventureorbital.com (migrated)")
+        changed = True
+    elif legacy_admin and new_admin:
+        db.delete(legacy_admin)
+        db.flush()
+        changed = True
+
     for account in DEFAULT_ACCOUNTS:
         exists = db.query(UserModel).filter(UserModel.email == account["email"]).first()
         if exists:
@@ -210,6 +225,7 @@ def seed_default_users(db: Session):
             full_name=account["full_name"],
         ))
         created.append(account["email"])
-    if created:
+        changed = True
+    if changed:
         db.commit()
     return created
