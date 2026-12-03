@@ -11,11 +11,11 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: CORS_ORIGIN
-        value: https://ventureorbital.online,https://www.ventureorbital.online
+        value: https://ventureorbital.online,https://www.ventureorbital.online,https://venture-orbital-api.onrender.com
       - key: FRONTEND_URL
         value: https://ventureorbital.online
       - key: GOOGLE_REDIRECT_URI
-        value: https://api.ventureorbital.online/api/auth/google/callback
+        value: https://ventureorbital.online/api/auth/google/callback
       - key: AUTH_SECRET
         generateValue: true
       - key: TOKEN_TTL_HOURS

@@ -9,6 +9,7 @@ either backend.
 Run:  uvicorn main:app --reload --port 8000
 """
 import os
+from pathlib import Path
 import time
 import uuid
 import logging
@@ -21,7 +22,8 @@ load_dotenv()
 from fastapi import FastAPI, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -310,8 +312,17 @@ def _pipeline_view(report: ReportModel):
 
 # ---------- root + health + pipeline + catalogue ----------
 
+STATIC_WEB_DIR = (Path(__file__).resolve().parent / 'static_web').resolve()
+STATIC_INDEX = STATIC_WEB_DIR / 'index.html'
+
+
 @app.get('/')
 def read_root():
+    if STATIC_INDEX.is_file():
+        return FileResponse(
+            STATIC_INDEX,
+            headers={'Cache-Control': 'no-cache, no-store, must-revalidate'},
+        )
     return {
         'status': 'online',
         'service': 'The Venture Orbital - Python FastAPI Backend',
@@ -780,6 +791,27 @@ def create_domain(payload: CustomDomainSchema, db: Session = Depends(get_db)):
     db.add(d)
     db.commit()
     return {'domain': {'id': d.id, 'name': d.name, 'description': d.description}}
+
+
+# ---------- unified SPA frontend serving (single-service deployment) ----------
+
+if (STATIC_WEB_DIR / 'assets').is_dir():
+    app.mount('/assets', StaticFiles(directory=str(STATIC_WEB_DIR / 'assets')), name='spa-assets')
+
+
+@app.get('/{full_path:path}', include_in_schema=False)
+def serve_spa(full_path: str):
+    if full_path == 'api' or full_path.startswith('api/'):
+        raise ApiError.not_found('Endpoint')
+    if STATIC_INDEX.is_file():
+        candidate = (STATIC_WEB_DIR / full_path).resolve()
+        if candidate.is_relative_to(STATIC_WEB_DIR) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(
+            STATIC_INDEX,
+            headers={'Cache-Control': 'no-cache, no-store, must-revalidate'},
+        )
+    raise ApiError.not_found('Route')
 
 
 if __name__ == '__main__':
