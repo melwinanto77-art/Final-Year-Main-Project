@@ -26,7 +26,7 @@ const labelCls = "font-mono text-[0.68rem] uppercase font-bold text-[#B8860B] tr
 const fieldCls =
   "w-full rounded-xl border border-[#D4AF37]/60 bg-white px-3.5 py-2.5 text-xs text-[#0B1B36] placeholder-[#6E7B91]/60 focus:border-[#081428] focus:outline-none";
 
-export default function QueriesPanel({ role = "client", clientEmail, clientName, reportId }) {
+export default function QueriesPanel({ role = "client", clientEmail, clientName, reportId, searchQuery = "" }) {
   const isAdmin = role === "admin";
 
   const [queries, setQueries] = useState([]);
@@ -119,7 +119,17 @@ export default function QueriesPanel({ role = "client", clientEmail, clientName,
     }
   };
 
-  const visible = filter === "ALL" ? queries : queries.filter((q) => q.status === filter);
+  const qNeedle = (searchQuery || "").trim().toLowerCase();
+  const visible = queries.filter((q) => {
+    const matchesStatus = filter === "ALL" || q.status === filter;
+    const matchesSearch =
+      !qNeedle ||
+      (q.subject || "").toLowerCase().includes(qNeedle) ||
+      (q.message || "").toLowerCase().includes(qNeedle) ||
+      (q.category || "").toLowerCase().includes(qNeedle) ||
+      (q.response || "").toLowerCase().includes(qNeedle);
+    return matchesStatus && matchesSearch;
+  });
   const openCount = queries.filter((q) => q.status !== "ANSWERED").length;
 
   return (

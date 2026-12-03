@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   GraduationCap, School, Factory, Building2, Rocket, Crown,
   ArrowRight, Sparkles, ShieldCheck, Search,
   Play, BarChart2, Cpu, GitMerge, Gauge, Binary,
-  TrendingUp, Target, Calculator, Lightbulb,
+  TrendingUp, Target, Calculator, Lightbulb, X,
 } from 'lucide-react';
 import {
   RoyalButton, GhostButton, OrbitBrand, RoyalBackground,
@@ -164,8 +164,14 @@ const STATS = [
 ];
 
 export default function Homepage({ onEnter, onLogin }) {
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+
   const scrollToContact = () => {
     document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const scrollToAbout = () => {
+    document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -316,9 +322,9 @@ export default function Homepage({ onEnter, onLogin }) {
                 Company
               </h5>
               <ul className="space-y-2 text-sm text-[#D7E3F4]">
-                <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">About Us</button></li>
+                <li><button onClick={scrollToAbout} className="hover:text-[#F5D77F] transition cursor-pointer">About Us</button></li>
                 <li><button onClick={scrollToContact} className="hover:text-[#F5D77F] transition cursor-pointer">Contact</button></li>
-                <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Privacy</button></li>
+                <li><button onClick={() => setShowPrivacyModal(true)} className="hover:text-[#F5D77F] transition cursor-pointer">Privacy</button></li>
               </ul>
             </div>
 
@@ -328,9 +334,36 @@ export default function Homepage({ onEnter, onLogin }) {
                 Connect
               </h5>
               <ul className="space-y-2 text-sm text-[#D7E3F4]">
-                <li><a href="#" className="hover:text-[#F5D77F] transition">Twitter</a></li>
-                <li><a href="#" className="hover:text-[#F5D77F] transition">LinkedIn</a></li>
-                <li><a href="#" className="hover:text-[#F5D77F] transition">GitHub</a></li>
+                <li>
+                  <a
+                    href="https://www.instagram.com/dywebix.tech?utm_source=ig_web_button_share_sheet&igsi=ZDNlZDc0MzIxNw=="
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#F5D77F] transition"
+                  >
+                    Instagram
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://www.linkedin.com/in/melwin-anto-5823823a2"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#F5D77F] transition"
+                  >
+                    LinkedIn
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/melwinanto77-art/Final-Year-Main-Project"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-[#F5D77F] transition"
+                  >
+                    GitHub
+                  </a>
+                </li>
               </ul>
             </div>
           </div>
@@ -343,6 +376,36 @@ export default function Homepage({ onEnter, onLogin }) {
           </div>
         </div>
       </footer>
+
+      {showPrivacyModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#081428]/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#D4AF37] bg-[#FBFCFE] p-6 text-[#0B1B36] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-3">
+              <h3 className="font-serif text-lg font-bold text-[#0B1B36]">Privacy Policy</h3>
+              <button
+                type="button"
+                onClick={() => setShowPrivacyModal(false)}
+                className="rounded-lg p-1 text-[#3D5A80] hover:bg-[#EDF2F9] cursor-pointer"
+                aria-label="Close Privacy Policy"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs text-[#3D5A80] leading-relaxed">
+              <p><strong>Account &amp; OAuth Data:</strong> When signing in via Google OAuth, The Venture Orbital accesses only your verified email address and profile name to create and isolate your workspace.</p>
+              <p><strong>Confidentiality:</strong> Startup intakes, financial estimates, and uploaded pitch documents are accessible strictly to your account and authorized administrators.</p>
+              <p><strong>Contact:</strong> For questions or deletion requests, email dywebixtechnologies@gmail.com.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPrivacyModal(false)}
+              className="w-full rounded-full bg-[#0B1B36] py-2.5 text-xs font-bold text-[#F5D77F] hover:bg-[#16294D] transition cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

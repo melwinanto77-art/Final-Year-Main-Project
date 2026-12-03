@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { getGoogleLoginUrl, getGoogleOAuthConfig, login as apiLogin } from "../api.js";
-import { ArrowLeft, Eye, EyeOff, ShieldCheck, UserCheck, Sparkles } from "lucide-react";
+import { forgotPassword as apiForgotPassword, getGoogleLoginUrl, getGoogleOAuthConfig, login as apiLogin, register as apiRegister } from "../api.js";
+import { ArrowLeft, Eye, EyeOff, ShieldCheck, UserCheck, Sparkles, X } from "lucide-react";
 
 /* Credentials are verified by the API against hashed passwords — there is no
    password in this file any more. The seeded development accounts are
@@ -22,9 +22,35 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(initialError);
+  const [notice, setNotice] = useState("");
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    const targetEmail = email.trim().toLowerCase();
+    if (!targetEmail || !targetEmail.includes("@")) {
+      setError("Enter your client email above first, then click Forgot? to recover access.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiForgotPassword(targetEmail);
+      setNotice(res?.message || "Recovery instructions processed. Check your inbox or sign in with Google.");
+    } catch (err) {
+      setError(
+        err?.name === "ApiUnavailable"
+          ? "Cannot reach the server. Start the backend or contact dywebixtechnologies@gmail.com."
+          : err?.message || "Could not process password recovery."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setOauthLoading(true);
@@ -52,28 +78,24 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isAdmin && isSignUp && !agreedToTerms) {
-      alert("Please agree to the Terms & Privacy Policy to proceed.");
-      return;
-    }
-
-    // Sign-up is still a demo flow; signing IN authenticates for real.
-    if (isSignUp) {
-      setError("");
-      if (onLogin) onLogin("executive", email.trim().toLowerCase());
+      setError("Please agree to the Terms & Privacy Policy to proceed.");
       return;
     }
 
     setSubmitting(true);
     setError("");
+    setNotice("");
     try {
-      const data = await apiLogin(email.trim(), password, isAdmin ? "admin" : "client");
+      const data = !isAdmin && isSignUp
+        ? await apiRegister(fullName.trim(), email.trim(), password)
+        : await apiLogin(email.trim(), password, isAdmin ? "admin" : "client");
       const role = data?.user?.role === "admin" ? "admin" : "executive";
-      if (onLogin) onLogin(role, data?.user?.email || email.trim().toLowerCase(), data?.user?.fullName || "");
+      if (onLogin) onLogin(role, data?.user?.email || email.trim().toLowerCase(), data?.user?.fullName || fullName.trim());
     } catch (err) {
       setError(
         err?.name === "ApiUnavailable"
           ? "Cannot reach the server. Start the backend and try again."
-          : err?.message || "Sign in failed. Check your email and password."
+          : err?.message || (isSignUp ? "Could not create account. Check your details." : "Sign in failed. Check your email and password.")
       );
     } finally {
       setSubmitting(false);
@@ -180,7 +202,7 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
         </div>
 
         {/* 3D FLIP CARD CONTAINER */}
-        <div className="w-full h-[475px] [perspective:1000px]">
+        <div className="w-full h-[535px] [perspective:1000px]">
           <div
             className={`relative w-full h-full transition-transform duration-700 [transform-style:preserve-3d] ${
               isAdmin ? "[transform:rotateY(180deg)]" : ""
@@ -190,7 +212,7 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
             {/* ============================================================ */}
             {/* FRONT FACE: SIGN IN (Executive Profile) — CARD COLOUR = IVORY */}
             {/* ============================================================ */}
-            <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] bg-[#FBFCFE] text-[#0B1B36] rounded-3xl border border-[#D4AF37] p-6 shadow-2xl flex flex-col justify-between items-center text-center">
+            <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] bg-[#FBFCFE] text-[#0B1B36] rounded-3xl border border-[#D4AF37] p-6 shadow-2xl flex flex-col justify-between items-center text-center overflow-y-auto">
               
               {/* Card Header */}
               <div className="space-y-1 w-full">
@@ -246,13 +268,13 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
                       Password
                     </label>
                     {!isSignUp && (
-                      <a
-                        href="#forgot"
-                        onClick={(e) => e.preventDefault()}
-                        className="text-[0.65rem] font-bold text-[#2E4E8F] hover:underline"
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        className="text-[0.65rem] font-bold text-[#2E4E8F] hover:underline cursor-pointer"
                       >
                         Forgot?
-                      </a>
+                      </button>
                     )}
                   </div>
                   <div className="relative">
@@ -288,15 +310,21 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
                       className="text-[0.68rem] text-[#0B1B36] cursor-pointer font-medium"
                     >
                       I agree to the{" "}
-                      <a
-                        href="#terms"
-                        onClick={(e) => e.preventDefault()}
-                        className="text-[#2E4E8F] underline font-bold"
+                      <button
+                        type="button"
+                        onClick={() => setShowTermsModal(true)}
+                        className="text-[#2E4E8F] underline font-bold cursor-pointer"
                       >
                         Terms & Privacy
-                      </a>
+                      </button>
                     </label>
                   </div>
+                )}
+
+                {notice && !isAdmin && (
+                  <p className="text-[0.68rem] font-semibold text-[#0B1B36] bg-[#FAF5E6] border border-[#D4AF37] rounded-xl px-3 py-2 text-left">
+                    {notice}
+                  </p>
                 )}
 
                 {error && !isAdmin && (
@@ -463,6 +491,36 @@ export default function Login({ onLogin, onBack, initialError = "" }) {
           © 2026 Venture Orbital · Executive &amp; System Governance
         </span>
       </footer>
+
+      {showTermsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#081428]/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[#D4AF37] bg-[#FBFCFE] p-6 text-[#0B1B36] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-3">
+              <h3 className="font-serif text-lg font-bold text-[#0B1B36]">Terms &amp; Privacy Policy</h3>
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="rounded-lg p-1 text-[#3D5A80] hover:bg-[#EDF2F9] cursor-pointer"
+                aria-label="Close Terms"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs text-[#3D5A80] leading-relaxed">
+              <p><strong>Data Isolation:</strong> Your venture intakes, uploaded documents, and query threads are scoped exclusively to your authenticated email account.</p>
+              <p><strong>Evaluation Reports:</strong> Automated module scores and AI recommendations support — and never replace — final human administrator review.</p>
+              <p><strong>Email Delivery:</strong> Preliminary intake scoring and approved strategy reports are emailed solely to your registered address. Contact dywebixtechnologies@gmail.com for data removal.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setAgreedToTerms(true); setShowTermsModal(false); }}
+              className="w-full rounded-full bg-[#0B1B36] py-2.5 text-xs font-bold text-[#F5D77F] hover:bg-[#16294D] transition cursor-pointer"
+            >
+              Accept &amp; Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

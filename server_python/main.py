@@ -51,7 +51,7 @@ from routers.assessment import router as assessment_router
 from routers.auth_routes import router as auth_router
 from auth import current_user, is_admin, owner_email, require_admin, require_user, seed_default_users
 from strength import score_band, data_band
-from integrations.email import build_report_docx, send_intake_scoring_email
+from integrations.email import build_report_docx, send_contact_email, send_intake_scoring_email
 
 Base.metadata.create_all(bind=engine)
 
@@ -200,6 +200,14 @@ class NoteSchema(BaseModel):
 class CustomDomainSchema(BaseModel):
     name: str
     description: Optional[str] = ''
+
+
+class ContactMessageSchema(BaseModel):
+    fullName: str
+    email: str
+    company: Optional[str] = ''
+    subject: Optional[str] = ''
+    message: str
 
 
 # ---------- helpers ----------
@@ -791,6 +799,19 @@ def create_domain(payload: CustomDomainSchema, db: Session = Depends(get_db)):
     db.add(d)
     db.commit()
     return {'domain': {'id': d.id, 'name': d.name, 'description': d.description}}
+
+
+@app.post('/api/contact')
+def submit_contact_message(payload: ContactMessageSchema):
+    """Public Contact Us form endpoint — emails inquiry to the DYWEBIX / Venture Orbital inbox."""
+    if not payload.fullName.strip() or not payload.email.strip() or not payload.message.strip():
+        raise ApiError.bad_request('Name, email, and message are required.')
+    email_res = send_contact_email(payload.model_dump())
+    return {
+        'ok': True,
+        'email': email_res,
+        'message': 'Your message has been received. Our team will get back to you shortly.',
+    }
 
 
 # ---------- unified SPA frontend serving (single-service deployment) ----------

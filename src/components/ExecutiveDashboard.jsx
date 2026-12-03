@@ -783,13 +783,23 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
   };
 
 
-  // Filtered modules based on search
+  // Filtered modules and projects based on search
+  const qNeedle = searchQuery.trim().toLowerCase();
   const filteredModules = modulesList.filter(
     (m) =>
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.desc.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.project.toLowerCase().includes(searchQuery.toLowerCase())
+      m.name.toLowerCase().includes(qNeedle) ||
+      m.desc.toLowerCase().includes(qNeedle) ||
+      m.code.toLowerCase().includes(qNeedle) ||
+      m.project.toLowerCase().includes(qNeedle)
+  );
+  const filteredProjects = projectsList.filter(
+    (p) =>
+      !qNeedle ||
+      (p.title || "").toLowerCase().includes(qNeedle) ||
+      (p.industry || "").toLowerCase().includes(qNeedle) ||
+      (p.description || "").toLowerCase().includes(qNeedle) ||
+      (p.verdict || "").toLowerCase().includes(qNeedle) ||
+      (p.status || "").toLowerCase().includes(qNeedle)
   );
 
   return (
@@ -1149,6 +1159,7 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
               clientEmail={userEmail}
               clientName={emailName}
               reportId={projectsList.find((p) => p.fromApi)?.id}
+              searchQuery={searchQuery}
             />
           </section>
         )}
@@ -1383,15 +1394,19 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
                   Project Evaluation Status
                 </h4>
                 <span className="font-mono text-[0.65rem] text-[#6E7B91]">
-                  {projectsList.length} {projectsList.length === 1 ? "venture" : "ventures"}
+                  {filteredProjects.length} {filteredProjects.length === 1 ? "venture" : "ventures"}
                 </span>
               </div>
 
-              {projectsList.length === 0 ? (
+              {filteredProjects.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#D4AF37]/50 bg-[#FBFCFE]/60 p-8 text-center">
-                  <p className="text-sm font-semibold text-[#081428]">No ventures submitted yet</p>
+                  <p className="text-sm font-semibold text-[#081428]">
+                    {qNeedle ? "No matching ventures found" : "No ventures submitted yet"}
+                  </p>
                   <p className="text-xs text-[#3D5A80] mt-1">
-                    Use the Intake Engine to submit your first venture for evaluation.
+                    {qNeedle
+                      ? "Try clearing the search bar to see all submitted ventures."
+                      : "Use the Intake Engine to submit your first venture for evaluation."}
                   </p>
                 </div>
               ) : (
@@ -1411,7 +1426,7 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#D4AF37]/20">
-                        {projectsList.map((p) => {
+                        {filteredProjects.map((p) => {
                           const badge = getStatusBadge(p);
                           return (
                             <tr key={p.id} className="hover:bg-[#FBFCFE] transition align-top">
@@ -1468,7 +1483,7 @@ export default function ExecutiveDashboard({ onLogout, onGoHome, userEmail, user
 
                   {/* Phone: one card per project, same information */}
                   <div className="sm:hidden space-y-3">
-                    {projectsList.map((p) => {
+                    {filteredProjects.map((p) => {
                       const badge = getStatusBadge(p);
                       return (
                         <div key={p.id} className="rounded-xl border border-[#D4AF37]/40 bg-[#FBFCFE] p-3 space-y-2">

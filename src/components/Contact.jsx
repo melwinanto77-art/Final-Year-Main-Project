@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, Phone, MapPin, Clock, Send, ArrowLeft, CheckCircle2, Sparkles, Building2 } from 'lucide-react';
 import { OrbitBrand } from './ui.jsx';
+import { submitContact } from '../api.js';
 
 export function ContactSection() {
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -13,9 +16,23 @@ export function ContactSection() {
     message: '',
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSubmitted(true);
+    setSending(true);
+    setSubmitError('');
+    try {
+      await submitContact(formData);
+      setSubmitted(true);
+      setFormData({ fullName: '', email: '', company: '', subject: '', message: '' });
+    } catch (err) {
+      if (err?.name === 'ApiUnavailable') {
+        setSubmitError('Cannot reach the server right now. Please email dywebixtechnologies@gmail.com directly.');
+      } else {
+        setSubmitError(err?.message || 'Could not send your message. Please try again.');
+      }
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -146,13 +163,20 @@ export function ContactSection() {
                 />
               </div>
 
+              {submitError && (
+                <p className="rounded-xl border border-[#B3261E]/30 bg-[#FDECEA] px-3.5 py-2.5 text-xs font-bold text-[#B3261E]">
+                  {submitError}
+                </p>
+              )}
+
               {/* Send Button */}
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#D4AF37] bg-[#0B1B36] hover:bg-[#16294D] px-8 py-4 text-sm font-bold text-[#FBFCFE] shadow-lg transition cursor-pointer"
+                disabled={sending}
+                className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#D4AF37] bg-[#0B1B36] hover:bg-[#16294D] px-8 py-4 text-sm font-bold text-[#FBFCFE] shadow-lg transition cursor-pointer disabled:opacity-60"
               >
                 <Send size={16} className="text-[#F5D77F]" />
-                <span>Send Message</span>
+                <span>{sending ? 'Sending Message…' : 'Send Message'}</span>
               </button>
             </form>
           )}

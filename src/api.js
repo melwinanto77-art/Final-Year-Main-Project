@@ -152,6 +152,21 @@ export async function login(email, password, portal = 'client') {
   return data;
 }
 
+export async function register(fullName, email, password) {
+  const data = await request('/auth/register', {
+    method: 'POST',
+    body: { fullName, email, password },
+  });
+  if (data?.token) setAuthToken(data.token);
+  return data;
+}
+
+export const forgotPassword = (email) =>
+  request('/auth/forgot-password', { method: 'POST', body: { email } });
+
+export const submitContact = (body) =>
+  request('/contact', { method: 'POST', body });
+
 /** Confirm a stored token is still valid — used to restore a session. */
 export const fetchCurrentUser = () => request('/auth/me');
 

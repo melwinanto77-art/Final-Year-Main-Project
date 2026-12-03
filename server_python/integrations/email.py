@@ -451,3 +451,72 @@ def send_intake_scoring_email(report_data: dict, client_data: dict | None, intak
         recipient_email,
         f"Intake scoring & plan emailed to {recipient_email}",
     )
+
+
+def send_contact_email(payload: dict) -> dict:
+    """Deliver a public Contact Us inquiry to the Venture Orbital / DYWEBIX team inbox."""
+    esc = html_lib.escape
+    target_email = (
+        os.getenv("CONTACT_EMAIL", "").strip()
+        or os.getenv("SMTP_USER", "").strip()
+        or "dywebixtechnologies@gmail.com"
+    )
+    sender_name = esc(str(payload.get("fullName") or "Visitor"))
+    sender_email = str(payload.get("email") or "").strip()
+    company = esc(str(payload.get("company") or "—"))
+    subject_topic = esc(str(payload.get("subject") or "General Inquiry"))
+    message_body = esc(str(payload.get("message") or ""))
+
+    html = f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 680px; margin: 0 auto; padding: 20px; color: #0B1B36;">
+  <div style="background: #0B1B36; color: #FBFCFE; padding: 20px; border-radius: 12px; border-bottom: 3px solid #D4AF37;">
+    <h2 style="margin: 0; font-size: 20px;">New Contact Inquiry — The Venture Orbital</h2>
+  </div>
+  <div style="padding: 18px 0; font-size: 14px; line-height: 1.6;">
+    <p><strong>Name:</strong> {sender_name}</p>
+    <p><strong>Email:</strong> {esc(sender_email)}</p>
+    <p><strong>Company:</strong> {company}</p>
+    <p><strong>Topic:</strong> {subject_topic}</p>
+    <p><strong>Message:</strong></p>
+    <div style="background: #F5F7FA; border-left: 4px solid #D4AF37; padding: 12px 16px; white-space: pre-wrap;">{message_body}</div>
+  </div>
+  <p style="font-size: 12px; color: #64748b;">Regards,<br>The Venture Orbital Contact Desk</p>
+</body>
+</html>"""
+
+    msg = MIMEMultipart()
+    msg["From"] = os.getenv("SMTP_FROM", '"The Venture Orbital" <reports@ventureorbital.com>')
+    msg["To"] = target_email
+    if sender_email:
+        msg["Reply-To"] = sender_email
+    msg["Subject"] = f"[Venture Orbital Contact] {payload.get('subject') or 'Inquiry'} — {payload.get('fullName') or 'Visitor'}"
+    msg.attach(MIMEText(html, "html"))
+
+    return _send_smtp_message(msg, target_email, f"Contact message emailed to {target_email}")
+
+
+def send_password_reset_email(recipient_email: str, full_name: str, temp_password: str) -> dict:
+    """Send a temporary password for client account recovery."""
+    esc = html_lib.escape
+    html = f"""<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 20px; color: #0B1B36;">
+  <h2 style="color: #0B1B36;">The Venture Orbital — Account Recovery</h2>
+  <p>Hello <strong>{esc(full_name or 'Founder')}</strong>,</p>
+  <p>Regarding your password recovery request for <strong>The Venture Orbital</strong>, a temporary password has been generated for your client account:</p>
+  <div style="background: #FAF5E6; border: 2px solid #D4AF37; border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-family: monospace; font-size: 16px; font-weight: bold;">
+    {esc(temp_password)}
+  </div>
+  <p>You can sign in using this temporary password or continue anytime via <strong>Continue with Google</strong>.</p>
+  <p>Regards,<br><strong>The Venture Orbital</strong></p>
+</body>
+</html>"""
+
+    msg = MIMEMultipart()
+    msg["From"] = os.getenv("SMTP_FROM", '"The Venture Orbital" <reports@ventureorbital.com>')
+    msg["To"] = recipient_email
+    msg["Subject"] = "The Venture Orbital — Temporary Password Recovery"
+    msg.attach(MIMEText(html, "html"))
+
+    return _send_smtp_message(msg, recipient_email, f"Recovery email sent to {recipient_email}")

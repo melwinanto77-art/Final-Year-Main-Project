@@ -22,6 +22,7 @@ from auth import (
 )
 from database import get_db
 from errors import ApiError
+from integrations.email import send_password_reset_email
 from models import UserModel
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -52,6 +53,69 @@ class LoginRequest(BaseModel):
     # The portal the user is trying to enter; an admin account may still use
     # the client portal, but a client may never enter the admin console.
     portal: str = "client"
+
+
+class RegisterRequest(BaseModel):
+    fullName: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=180)
+    password: str = Field(min_length=6, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=180)
+
+
+@router.post("/register", status_code=201)
+def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    """Create a real client account and return an active session token."""
+    email = body.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise ApiError(400, "Please enter a valid email address.")
+
+    existing = db.query(UserModel).filter(UserModel.email == email).first()
+    if existing:
+        raise ApiError(409, "An account with this email already exists. Please sign in.")
+
+    user = UserModel(
+        id=f"u_{secrets.token_hex(6)}",
+        email=email,
+        password_hash=hash_password(body.password),
+        role="client",
+        full_name=body.fullName.strip(),
+        is_active="yes",
+        last_login_at=datetime.now(timezone.utc),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    return {"token": create_token(user), "user": user.to_json()}
+
+
+@router.post("/forgot-password")
+def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Send a temporary recovery password to a client's email when SMTP is enabled."""
+    email = body.email.strip().lower()
+    user = db.query(UserModel).filter(UserModel.email == email).first()
+
+    if user and user.role == "client" and user.is_active == "yes" and os.getenv("SMTP_HOST", "").strip():
+        temp_password = secrets.token_urlsafe(9)
+        old_hash = user.password_hash
+        user.password_hash = hash_password(temp_password)
+        db.commit()
+        email_res = send_password_reset_email(email, user.full_name or email.split("@")[0], temp_password)
+        if not email_res.get("sent"):
+            # Roll back password change if email delivery failed so the user isn't locked out.
+            user.password_hash = old_hash
+            db.commit()
+
+    return {
+        "ok": True,
+        "message": (
+            "If a client account exists for that email and mail delivery is active, "
+            "a temporary password has been sent. You can also sign in via Google or contact dywebixtechnologies@gmail.com."
+        ),
+    }
 
 
 @router.post("/login")
