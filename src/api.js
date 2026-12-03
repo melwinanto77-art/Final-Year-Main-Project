@@ -349,15 +349,25 @@ const pct = (value, fallback) => Math.min(100, Math.max(0, answered(value, fallb
  */
 export function buildModuleInputs({ profile, clusters, vertical, tracks = [], customModules = [], requirements = {} }) {
   const req = requirements || {};
-  const industry = profile.industry?.trim() || vertical || 'Technology';
+  const rawIndustry = profile.industry?.trim() || '';
+  const industry = rawIndustry.length >= 2 ? rawIndustry : (vertical || 'Technology');
   const company = profile.company?.trim() || 'New Strategic Venture';
   const businessModel = toServerBusinessModel(profile.model);
   const isConsumer = businessModel === 'B2C';
 
-  const problem = clusters.market.problem?.trim() ||
-    `Operational inefficiencies, manual friction, and scaling bottlenecks in the ${industry} industry.`;
-  const icp = clusters.market.icp?.trim() ||
-    `Decision makers operating across ${industry}.`;
+  const rawProblem = clusters.market.problem?.trim() || '';
+  const problem = rawProblem.length >= 10
+    ? rawProblem
+    : rawProblem
+      ? `${rawProblem} — ${industry} venture challenge`
+      : `Operational inefficiencies, manual friction, and scaling bottlenecks in the ${industry} industry.`;
+
+  const rawIcp = clusters.market.icp?.trim() || '';
+  const icp = rawIcp.length >= 3
+    ? rawIcp
+    : rawIcp
+      ? `${rawIcp} (${industry} customers)`
+      : `Decision makers operating across ${industry}.`;
   const geography = clusters.launch.geography?.trim() || profile.geography?.trim() || 'Global';
 
   const idea = `${company} — ${industry}. ${problem}`;
@@ -481,7 +491,10 @@ export function buildModuleInputs({ profile, clusters, vertical, tracks = [], cu
           ],
         },
         {
-          title: clusters.launch.milestones?.trim()?.slice(0, 120) || 'Launch and scale go-to-market',
+          title: (() => {
+            const m = clusters.launch.milestones?.trim()?.slice(0, 120) || '';
+            return m.length >= 3 ? m : 'Launch and scale go-to-market';
+          })(),
           owner: 'GTM Lead',
           keyResults: [
             { description: 'Qualified pipeline generated', metric: 'pipeline', baseline: 0, target: 100, current: 15, unit: 'leads' },

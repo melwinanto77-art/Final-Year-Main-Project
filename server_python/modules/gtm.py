@@ -3,7 +3,7 @@ Analyse the customer, their availability, advertising strategy and
 commands, then generate and rank strategy suggestions.
 """
 from typing import List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from scoring import js_round, normalize, weighted_score, band
 
@@ -49,13 +49,19 @@ class Advertising(BaseModel):
 
 
 class InputSchema(BaseModel):
-    audience: str = Field(min_length=3)
+    audience: str = Field(default='Target customers', min_length=1)
     businessModel: Literal['B2B', 'B2C', 'B2B2C', 'Marketplace']
     availability: Availability = Availability()
     advertising: Advertising = Advertising()
     # Explicit operator directives — "commands" — that constrain the strategy.
     commands: List[str] = []
     launchHorizonMonths: float = Field(default=6, gt=0)
+
+    @field_validator('audience', mode='before')
+    @classmethod
+    def _clean_audience(cls, v):
+        s = str(v).strip() if v is not None else ''
+        return s or 'Target customers'
 
 
 def run(raw_input, context=None):
