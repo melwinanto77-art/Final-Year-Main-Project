@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Play, ArrowRight, Sparkles, GraduationCap, School, Factory, Building2, Rocket } from 'lucide-react';
+import { Play, ArrowRight, Sparkles, GraduationCap, School, Factory, Building2, Rocket, LayoutDashboard, LogOut } from 'lucide-react';
 import { OrbitBrand } from './ui.jsx';
 import { HeroParallax } from './ui/hero-parallax.jsx';
 
@@ -88,7 +88,7 @@ const NAV_ITEMS = [
   { label: 'Contact', target: 'contact' },
 ];
 
-export default function PulpSenseHero({ onBookCall, onViewServices }) {
+export default function PulpSenseHero({ onBookCall, onViewServices, isLoggedIn = false, onDashboard, onLogout }) {
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
     if (el) {
@@ -125,19 +125,40 @@ export default function PulpSenseHero({ onBookCall, onViewServices }) {
           ))}
         </nav>
 
-        {/* Right: Executive Profile Button */}
-        <button
-          type="button"
-          onClick={onViewServices || onBookCall}
-          className="hidden lg:flex items-center gap-2.5 rounded-full bg-[#081428] hover:bg-[#16294D] px-4 py-2 text-xs font-bold text-[#FBFCFE] shadow-md transition-all cursor-pointer"
-        >
-          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FBFCFE] text-[#081428] font-mono text-[0.65rem] font-bold">
-            EX
+        {/* Right: Dashboard + Logout when logged in, otherwise normal Executive Profile button */}
+        {isLoggedIn ? (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onDashboard || onViewServices || onBookCall}
+              className="flex items-center gap-2 rounded-full border border-[#D4AF37] bg-[#081428] hover:bg-[#16294D] px-4 py-2 text-xs font-bold text-[#F5D77F] shadow-md transition-all cursor-pointer"
+            >
+              <LayoutDashboard size={14} className="text-[#F5D77F]" />
+              <span>Dashboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex items-center gap-1.5 rounded-full border border-[#0B1B36]/25 bg-[#FBFCFE] hover:bg-[#EDF2F9] px-3.5 py-2 text-xs font-bold text-[#0B1B36] shadow-xs transition-all cursor-pointer"
+            >
+              <LogOut size={14} className="text-[#B8860B]" />
+              <span>Logout</span>
+            </button>
           </div>
-          <span className="font-sans text-xs font-bold tracking-wide">
-            Executive Profile
-          </span>
-        </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onViewServices || onBookCall}
+            className="hidden lg:flex items-center gap-2.5 rounded-full bg-[#081428] hover:bg-[#16294D] px-4 py-2 text-xs font-bold text-[#FBFCFE] shadow-md transition-all cursor-pointer"
+          >
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#FBFCFE] text-[#081428] font-mono text-[0.65rem] font-bold">
+              EX
+            </div>
+            <span className="font-sans text-xs font-bold tracking-wide">
+              Executive Profile
+            </span>
+          </button>
+        )}
       </header>
 
       {/* ================= 2. CENTERED HERO CONTENT ================= */}

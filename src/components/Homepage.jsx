@@ -163,7 +163,7 @@ const STATS = [
   { value: '1 / 0', label: 'Binary Verdict', icon: Binary },
 ];
 
-export default function Homepage({ onEnter, onLogin }) {
+export default function Homepage({ onEnter, onLogin, isLoggedIn = false, onDashboard, onLogout }) {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
   const scrollToContact = () => {
@@ -180,7 +180,13 @@ export default function Homepage({ onEnter, onLogin }) {
       <RoyalBackground />
 
       {/* ===== TOP HERO SECTION (PULPSENSE CREAM/GOLD HERO INTEGRATION WITH DOMAIN CARDS) ===== */}
-      <PulpSenseHero onBookCall={onEnter} onViewServices={onLogin} />
+      <PulpSenseHero
+        onBookCall={onEnter}
+        onViewServices={onLogin}
+        isLoggedIn={isLoggedIn}
+        onDashboard={onDashboard}
+        onLogout={onLogout}
+      />
 
       {/* ===== HOW VENTURE ORBITAL OPERATES — WIDE PREMIUM EDITORIAL TIMELINE ===== */}
       <section id="how-it-works" className="relative z-10 mx-auto max-w-7xl px-6 py-20 sm:py-28">
@@ -310,9 +316,9 @@ export default function Homepage({ onEnter, onLogin }) {
                 Platform
               </h5>
               <ul className="space-y-2 text-sm text-[#D7E3F4]">
-                <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Dashboard</button></li>
-                <li><button onClick={onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Projects</button></li>
-                <li><button onClick={onLogin} className="hover:text-[#F5D77F] transition cursor-pointer">Login</button></li>
+                <li><button onClick={isLoggedIn ? onDashboard : onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Dashboard</button></li>
+                <li><button onClick={isLoggedIn ? onDashboard : onEnter} className="hover:text-[#F5D77F] transition cursor-pointer">Projects</button></li>
+                <li><button onClick={isLoggedIn ? onLogout : onLogin} className="hover:text-[#F5D77F] transition cursor-pointer">{isLoggedIn ? 'Logout' : 'Login'}</button></li>
               </ul>
             </div>
 

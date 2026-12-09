@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Mail, Phone, MapPin, Clock, Send, ArrowLeft, CheckCircle2, Sparkles, Building2 } from 'lucide-react';
+import { Mail, Phone, MapPin, Clock, Send, ArrowLeft, CheckCircle2, Sparkles, Building2, LayoutDashboard, LogOut } from 'lucide-react';
 import { OrbitBrand } from './ui.jsx';
 import { submitContact } from '../api.js';
 
@@ -338,7 +338,7 @@ export function ContactSection() {
   );
 }
 
-export default function Contact({ onBack }) {
+export default function Contact({ onBack, isLoggedIn = false, onDashboard, onLogout }) {
   return (
     <div className="min-h-screen bg-[#FBFCFE] text-[#0B1B36] font-sans selection:bg-[#D4AF37] selection:text-[#FBFCFE] relative overflow-hidden">
       {/* Background Soft Glows */}
@@ -346,7 +346,7 @@ export default function Contact({ onBack }) {
       <div className="pointer-events-none absolute right-0 top-1/3 h-[500px] w-[500px] rounded-full bg-[#F5D77F]/12 blur-[150px]" />
 
       {/* Header Bar */}
-      <header className="relative z-20 max-w-7xl mx-auto px-6 pt-6 pb-4 flex items-center justify-between">
+      <header className="relative z-20 max-w-7xl mx-auto px-6 pt-6 pb-4 flex items-center justify-between gap-4">
         <button
           onClick={onBack}
           className="group flex items-center gap-2 text-sm font-bold text-[#0B1B36] hover:text-[#B8860B] transition cursor-pointer"
@@ -355,12 +355,33 @@ export default function Contact({ onBack }) {
           <span>Back to Home</span>
         </button>
 
-        <div className="flex items-center gap-3 cursor-pointer" onClick={onBack}>
-          <OrbitBrand size={32} />
-          <span className="font-mono text-xs font-extrabold uppercase tracking-[0.2em] text-[#B8860B]">
-            VENTURE ORBITAL
-          </span>
-        </div>
+        {isLoggedIn ? (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onDashboard}
+              className="flex items-center gap-2 rounded-full border border-[#D4AF37] bg-[#081428] hover:bg-[#16294D] px-4 py-2 text-xs font-bold text-[#F5D77F] shadow-md transition-all cursor-pointer"
+            >
+              <LayoutDashboard size={14} className="text-[#F5D77F]" />
+              <span>Dashboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex items-center gap-1.5 rounded-full border border-[#0B1B36]/25 bg-[#FBFCFE] hover:bg-[#EDF2F9] px-3.5 py-2 text-xs font-bold text-[#0B1B36] shadow-xs transition-all cursor-pointer"
+            >
+              <LogOut size={14} className="text-[#B8860B]" />
+              <span>Logout</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 cursor-pointer" onClick={onBack}>
+            <OrbitBrand size={32} />
+            <span className="font-mono text-xs font-extrabold uppercase tracking-[0.2em] text-[#B8860B]">
+              VENTURE ORBITAL
+            </span>
+          </div>
+        )}
       </header>
 
       {/* Main Container */}

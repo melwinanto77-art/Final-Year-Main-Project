@@ -20,6 +20,7 @@ import { fetchCurrentUser, getAuthToken, logout as apiLogout, onUnauthorized, se
 const PAGE_KEY = 'co.page';
 const EMAIL_KEY = 'co.userEmail';
 const NAME_KEY = 'co.userName';
+const ROLE_KEY = 'co.userRole';
 const EXEC_TAB_KEY = 'co.execTab';
 const ADMIN_TAB_KEY = 'co.adminTab';
 const VALID_PAGES = new Set(['home', 'contact', 'login', 'dashboard', 'admin-dashboard']);
@@ -53,6 +54,7 @@ function readOAuthCallback() {
       if (email) localStorage.setItem(EMAIL_KEY, email);
       if (name) localStorage.setItem(NAME_KEY, name);
       else localStorage.removeItem(NAME_KEY);
+      localStorage.setItem(ROLE_KEY, role === 'admin' ? 'admin' : 'client');
       localStorage.setItem(PAGE_KEY, role === 'admin' ? 'admin-dashboard' : 'dashboard');
     } else if (error) {
       localStorage.setItem(PAGE_KEY, 'login');
@@ -83,6 +85,10 @@ function readStoredPage() {
       if ((fromPath === 'dashboard' || fromPath === 'admin-dashboard') && !getAuthToken()) {
         return 'login';
       }
+      if (fromPath === 'login' && getAuthToken()) {
+        const storedRole = localStorage.getItem(ROLE_KEY);
+        return storedRole === 'admin' ? 'admin-dashboard' : 'dashboard';
+      }
       return fromPath;
     }
     const stored = localStorage.getItem(PAGE_KEY);
@@ -106,6 +112,14 @@ function readStoredName() {
   try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; }
 }
 
+function readStoredRole() {
+  if (INITIAL_OAUTH?.role) return INITIAL_OAUTH.role === 'admin' ? 'admin' : 'client';
+  try {
+    const r = localStorage.getItem(ROLE_KEY);
+    return r === 'admin' ? 'admin' : r === 'client' ? 'client' : '';
+  } catch { return ''; }
+}
+
 /** Shared page transition. */
 const fade = {
   initial: { opacity: 0 },
@@ -118,6 +132,8 @@ function App() {
   const [page, setPageState] = useState(readStoredPage);
   const [userEmail, setUserEmailState] = useState(readStoredEmail);
   const [userName, setUserNameState] = useState(readStoredName);
+  const [userRole, setUserRoleState] = useState(readStoredRole);
+  const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAuthToken()));
 
   /* Wrap the setters so every navigation and login/logout persists. Never
      write from useEffect: React strict-mode double-mounts would clobber the
@@ -150,29 +166,50 @@ function App() {
     } catch { /* ignore */ }
   }, []);
 
-  /* A stored page is only trustworthy while the session behind it is. On load,
-     confirm the token with the server; if it has expired or was tampered with,
-     drop back to the login screen rather than rendering a dashboard that
-     cannot fetch anything. */
+  const setUserRole = React.useCallback((next) => {
+    const normalized = next === 'admin' ? 'admin' : next ? 'client' : '';
+    setUserRoleState(normalized);
+    try {
+      if (normalized) localStorage.setItem(ROLE_KEY, normalized);
+      else localStorage.removeItem(ROLE_KEY);
+    } catch { /* ignore */ }
+  }, []);
+
+  /* Whenever a session token exists, keep the user's email, name, and role
+     synced with the backend — never log out on home/contact/network glitches. */
   React.useEffect(() => {
-    const needsSession = page === 'dashboard' || page === 'admin-dashboard';
-    if (!needsSession) return undefined;
+    const hasToken = Boolean(getAuthToken());
+    if (!hasToken) {
+      setIsLoggedIn(false);
+      return undefined;
+    }
+    setIsLoggedIn(true);
     let cancelled = false;
     fetchCurrentUser()
       .then((data) => {
-        if (!cancelled && data?.user?.email) setUserEmail(data.user.email);
-        if (!cancelled && data?.user?.fullName) setUserName(data.user.fullName);
+        if (cancelled) return;
+        if (data?.user?.email) setUserEmail(data.user.email);
+        if (data?.user?.fullName) setUserName(data.user.fullName);
+        if (data?.user?.role) setUserRole(data.user.role);
+        setIsLoggedIn(true);
       })
       .catch((err) => {
-        // A network failure is not an auth failure — leave the user in place
-        // so the offline fallback still works.
-        if (!cancelled && err?.status === 401) setPage('login');
+        // Only a real 401 invalidates the session; network errors leave it intact.
+        if (!cancelled && err?.status === 401) {
+          setIsLoggedIn(false);
+          setUserRole('');
+          if (page === 'dashboard' || page === 'admin-dashboard') setPage('login');
+        }
       });
     return () => { cancelled = true; };
-  }, [page, setPage, setUserEmail, setUserName]);
+  }, [page, setPage, setUserEmail, setUserName, setUserRole]);
 
   // Any 401 mid-session (an expired token) returns the user to the login screen.
-  React.useEffect(() => onUnauthorized(() => setPage('login')), [setPage]);
+  React.useEffect(() => onUnauthorized(() => {
+    setIsLoggedIn(false);
+    setUserRole('');
+    setPage('login');
+  }), [setPage, setUserRole]);
 
   // If opened with #contact or /contact, scroll straight to the Home page Contact section;
   // otherwise keep the browser URL aligned with the current active page.
@@ -193,8 +230,10 @@ function App() {
 
   const signOut = () => {
     apiLogout();
+    setIsLoggedIn(false);
     setUserEmail('');
     setUserName('');
+    setUserRole('');
     try {
       localStorage.removeItem(EXEC_TAB_KEY);
       localStorage.removeItem(ADMIN_TAB_KEY);
@@ -202,14 +241,33 @@ function App() {
     setPage('home');
   };
 
+  const goToDashboard = React.useCallback(() => {
+    if (!getAuthToken()) {
+      setPage('login');
+      return;
+    }
+    setPage(userRole === 'admin' ? 'admin-dashboard' : 'dashboard');
+  }, [setPage, userRole]);
+
+  const goToPortal = React.useCallback(() => {
+    if (getAuthToken()) {
+      setPage(userRole === 'admin' ? 'admin-dashboard' : 'dashboard');
+    } else {
+      setPage('login');
+    }
+  }, [setPage, userRole]);
+
   // ---- Page routing ----
   if (page === 'home') {
     return (
       <AnimatePresence mode="wait">
         <motion.div key="home" {...fade}>
           <Homepage
-            onEnter={() => setPage('login')}
-            onLogin={() => setPage('login')}
+            onEnter={goToPortal}
+            onLogin={goToPortal}
+            isLoggedIn={isLoggedIn}
+            onDashboard={goToDashboard}
+            onLogout={signOut}
           />
         </motion.div>
       </AnimatePresence>
@@ -220,7 +278,12 @@ function App() {
     return (
       <AnimatePresence mode="wait">
         <motion.div key="contact" {...fade}>
-          <Contact onBack={() => setPage('home')} />
+          <Contact
+            onBack={() => setPage('home')}
+            isLoggedIn={isLoggedIn}
+            onDashboard={goToDashboard}
+            onLogout={signOut}
+          />
         </motion.div>
       </AnimatePresence>
     );
@@ -233,9 +296,12 @@ function App() {
           <Login
             initialError={INITIAL_OAUTH?.error || ''}
             onLogin={(role, email, name) => {
+              const normalizedRole = role === 'admin' ? 'admin' : 'client';
+              setIsLoggedIn(true);
               setUserEmail(email || '');
               setUserName(name || '');
-              setPage(role === 'admin' ? 'admin-dashboard' : 'dashboard');
+              setUserRole(normalizedRole);
+              setPage(normalizedRole === 'admin' ? 'admin-dashboard' : 'dashboard');
             }}
             onBack={() => setPage('home')}
           />
