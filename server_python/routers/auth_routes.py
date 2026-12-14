@@ -1,5 +1,6 @@
 """Sign-in, Google OAuth, and session endpoints."""
 from datetime import datetime, timezone
+import logging
 import json
 import os
 import secrets
@@ -11,6 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from auth import (
     create_oauth_state,
@@ -23,7 +25,10 @@ from auth import (
 from database import get_db
 from errors import ApiError
 from integrations.email import send_password_reset_email
-from models import UserModel
+from integrations.resend_email import send_welcome_email
+from models import UserModel, WelcomeEmailModel
+
+logger = logging.getLogger("venture_orbital.auth")
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -45,6 +50,81 @@ def _google_config():
 
 def _frontend_error_redirect(frontend_url: str, message: str) -> RedirectResponse:
     return RedirectResponse(f"{frontend_url}/#oauth_error={quote(message)}")
+
+
+def _send_first_welcome_email(db: Session, user: UserModel) -> None:
+    """Send one welcome email for a newly-created user; never for ordinary logins."""
+    try:
+        record = db.query(WelcomeEmailModel).filter(
+            WelcomeEmailModel.user_id == user.id
+        ).one_or_none()
+
+        if record is None:
+            record = WelcomeEmailModel(user_id=user.id, email=user.email, status="pending")
+            db.add(record)
+            try:
+                db.commit()
+            except IntegrityError:
+                # A concurrent callback may have inserted the unique outbox row first.
+                db.rollback()
+            record = db.query(WelcomeEmailModel).filter(
+                WelcomeEmailModel.user_id == user.id
+            ).one_or_none()
+
+        if record is None or record.status == "sent":
+            return
+
+        # Claim pending work atomically to avoid concurrent sends for one user.
+        claimed = (
+            db.query(WelcomeEmailModel)
+            .filter(
+                WelcomeEmailModel.user_id == user.id,
+                WelcomeEmailModel.status.in_(["pending", "failed"]),
+            )
+            .update(
+                {"status": "processing", "last_error": None},
+                synchronize_session=False,
+            )
+        )
+        db.commit()
+        if claimed != 1:
+            return
+
+        if not os.getenv("RESEND_API_KEY", "").strip() or not os.getenv("RESEND_FROM", "").strip():
+            result = {
+                "sent": False,
+                "error": "RESEND_API_KEY or RESEND_FROM is not configured on the server.",
+            }
+        else:
+            result = send_welcome_email(
+                recipient_email=user.email,
+                full_name=user.full_name or user.email.split("@")[0],
+                user_id=user.id,
+            )
+
+        record = db.query(WelcomeEmailModel).filter(
+            WelcomeEmailModel.user_id == user.id
+        ).one_or_none()
+        if record is None:
+            logger.error("[welcome-email] outbox row disappeared for user %s", user.id)
+            return
+
+        if result.get("sent"):
+            record.status = "sent"
+            record.sent_at = datetime.now(timezone.utc)
+            record.resend_email_id = result.get("id")
+            record.last_error = None
+            logger.info("[welcome-email] sent for user %s", user.id)
+        else:
+            record.status = "failed"
+            record.last_error = str(result.get("error") or "Unknown Resend error")[:1000]
+            logger.error("[welcome-email] failed for user %s: %s", user.id, record.last_error)
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Email must never make account registration / Google sign-in fail.
+        logger.exception("[welcome-email] processing failed for user %s", user.id)
 
 
 class LoginRequest(BaseModel):
@@ -88,6 +168,9 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    # Only this new-account path sends the welcome email.
+    _send_first_welcome_email(db, user)
 
     return {"token": create_token(user), "user": user.to_json()}
 
@@ -239,6 +322,7 @@ def google_oauth_callback(
 
     # 3. Find or provision the client user in local/Postgres DB
     user = db.query(UserModel).filter(UserModel.email == email).first()
+    is_new_user = user is None
     if not user:
         user = UserModel(
             id=f"u_{secrets.token_hex(6)}",
@@ -257,6 +341,10 @@ def google_oauth_callback(
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user)
+
+    # Existing Google users never receive another welcome email.
+    if is_new_user:
+        _send_first_welcome_email(db, user)
 
     session_token = create_token(user)
     fragment = urlencode({
