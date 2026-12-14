@@ -8,7 +8,7 @@ to_json() on each model emits the exact shape the Express server's
 Mongoose toJSON transform produces, so the frontend cannot tell the two
 backends apart.
 """
-from sqlalchemy import Column, String, Integer, Float, DateTime, JSON, Text, UniqueConstraint
+from sqlalchemy import Column, String, Integer, Float, DateTime, JSON, Text, UniqueConstraint, ForeignKey
 from datetime import datetime, timezone
 from database import Base
 
@@ -379,3 +379,17 @@ class UserModel(Base):
             'createdAt': _iso(self.created_at),
             'lastLoginAt': _iso(self.last_login_at),
         }
+
+
+class WelcomeEmailModel(Base):
+    """One durable welcome-email record per newly-created client account."""
+    __tablename__ = "welcome_email_outbox"
+
+    # The user id is the primary key, so each user can have at most one welcome email.
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    email = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending", index=True)
+    created_at = Column(DateTime, default=_utcnow)
+    sent_at = Column(DateTime, nullable=True)
+    resend_email_id = Column(String, nullable=True)
+    last_error = Column(Text, nullable=True)

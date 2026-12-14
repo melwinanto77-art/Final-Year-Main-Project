@@ -84,6 +84,11 @@ _log.info(
     else 'DISABLED - approved-report emails are logged, not sent',
 )
 _log.info(
+    '[email] resend welcome: %s',
+    'enabled' if os.getenv('RESEND_API_KEY') and os.getenv('RESEND_FROM')
+    else 'DISABLED - set RESEND_API_KEY and RESEND_FROM in Render Environment',
+)
+_log.info(
     '[spyfu] competitor data: %s',
     'live' if os.getenv('SPYFU_API_ID') else 'placeholder (no credentials)',
 )
